@@ -510,6 +510,11 @@ class WechatMpPost(object):
             )
             return count
 
+        if anchors and len(anchors) != len(images):
+            raise RuntimeError(
+                f"配图锚点 {len(anchors)} 个与正文图 {len(images)} 张不一致，"
+                "拒绝批量插入（会把图片全部堆在文首）"
+            )
         # 没有 anchors 时保持原有批量上传行为。
         await file_input.set_input_files(images, timeout=30000)
         for _ in range(30):
@@ -564,9 +569,20 @@ class WechatMpPost(object):
         picker_text = await page.evaluate("() => document.body.innerText")
         if "正文中无可用做封面的图片" in picker_text:
             raise RuntimeError("公众号封面弹层提示正文无可用图片，停止设封面")
-        if not await self._click_or_dom(
-            page, 'li.appmsg_content_img_item .appmsg_content_img.cover'
-        ):
+        picked = await page.evaluate(r"""() => {
+            const items = [...document.querySelectorAll('li.appmsg_content_img_item')];
+            if (!items.length) return false;
+            const score = (it) => {
+                const im = it.querySelector('img');
+                if (!im || !im.naturalHeight) return 0;
+                return Math.abs(im.naturalWidth / im.naturalHeight - 2.35) < 0.12 ? 2 : 1;
+            };
+            const target = items.find((it) => score(it) === 2) || items[0];
+            const node = target.querySelector('.appmsg_content_img.cover') || target.querySelector('.appmsg_content_img') || target;
+            node.click();
+            return true;
+        }""")
+        if not picked:
             raise RuntimeError("公众号「选择图片」弹层里没有正文图可选")
         await page.wait_for_timeout(800)
         selected = page.locator('li.appmsg_content_img_item.selected')
@@ -592,6 +608,92 @@ class WechatMpPost(object):
         if not await self._cover_ready(page):
             raise RuntimeError("公众号封面确认后 background-image 仍为空，不得保存缺封面草稿")
         wechat_mp_logger.info("公众号封面已从正文图设置并回读为非空")
+
+    async def _insert_standalone_cover(self, page: Page, editor) -> None:
+        """公众号只能「从正文选择」设封面，所以先把 2.35:1 的独立封面临时插到正文开头。
+
+        正文配图已按锚点插好，这一步只加一张封面；设完封面由
+        _drop_standalone_cover_from_body 删除，正文配图位置不受影响。
+        """
+        if not self.cover_path:
+            return
+        try:
+            from PIL import Image as _Image
+            with _Image.open(self.cover_path) as _im:
+                ratio = _im.width / _im.height
+        except Exception:
+            return
+        if abs(ratio - 2.35) > 0.12:
+            return
+        found = await editor.evaluate(r"""(el) => [...el.querySelectorAll('img')].some(
+            i => i.naturalHeight && Math.abs(i.naturalWidth / i.naturalHeight - 2.35) < 0.12)""")
+        if found:
+            return
+        await editor.evaluate(r"""(el) => {
+            el.focus();
+            const r = document.createRange();
+            r.selectNodeContents(el);
+            r.collapse(true);
+            const s = window.getSelection();
+            s.removeAllRanges();
+            s.addRange(r);
+        }""")
+        file_input = page.locator(
+            '#js_editor_insertimage input[type="file"][name="file"][accept*="image"], '
+            'input[type="file"][name="file"][accept*="image"]'
+        ).first
+        if not await file_input.count():
+            raise RuntimeError("未定位到公众号编辑器图片上传 input（封面）")
+        await file_input.set_input_files([self.cover_path], timeout=30000)
+        found = False
+        for _ in range(30):
+            await page.wait_for_timeout(1000)
+            found = await editor.evaluate(r"""(el) => [...el.querySelectorAll('img')].some(
+                i => i.naturalHeight && Math.abs(i.naturalWidth / i.naturalHeight - 2.35) < 0.12)""")
+            if found:
+                break
+        if not found:
+            raise RuntimeError("封面图未成功插入正文，无法从正文选择封面")
+        wechat_mp_logger.info("已把独立封面临时插入正文，准备设置封面")
+
+    async def _drop_standalone_cover_from_body(self, editor) -> None:
+        """独立封面设完封面后，从正文删掉那张 2.35:1 的封面图。
+
+        公众号只能「从正文选择」设封面，所以封面必须先插进正文；设完再删，
+        保证正文只留下调用方给的正文配图，不重复一张封面。
+        """
+        if not self.cover_path:
+            return
+        # 只有 2.35:1 的独立封面才需要删；普通 16:9 图当封面时，正文那张是正常配图。
+        try:
+            from PIL import Image as _Image
+            with _Image.open(self.cover_path) as _im:
+                ratio = _im.width / _im.height
+        except Exception:
+            return
+        if abs(ratio - 2.35) > 0.12:
+            return
+        removed = await editor.evaluate(r"""(el) => {
+            const imgs = [...el.querySelectorAll('img')].filter(i => i.naturalWidth > 400);
+            const hit = imgs.find(i => i.naturalHeight &&
+                Math.abs(i.naturalWidth / i.naturalHeight - 2.35) < 0.12);
+            if (!hit) return false;
+            const block = hit.closest('p,section,li');
+            hit.remove();
+            if (block && block !== el && !(block.innerText || '').trim() && !block.querySelector('img')) {
+                block.remove();
+            }
+            return true;
+        }""")
+        if not removed:
+            raise RuntimeError("未在正文中定位到独立封面图，正文可能残留封面，停止保存")
+        after = await self._editor_image_count(editor)
+        expected = len(self.file_list)
+        if after != expected:
+            raise RuntimeError(
+                f"移除独立封面后正文图片 {after} 张，期望 {expected} 张，停止保存"
+            )
+        wechat_mp_logger.info(f"已从正文移除独立封面图，正文保留 {after} 张配图")
 
     async def _assert_media_ready(self, page: Page, editor) -> None:
         images = await self._editor_image_count(editor)
@@ -843,7 +945,9 @@ class WechatMpPost(object):
             # 图文硬闸门：上传器必须真正插图、设置非空封面后才能保存。
             # 普通修补保留原文图片；若调用方显式重排了正文，则重新插图。
             await self._insert_inline_images(page, editor, force=patch_mode)
+            await self._insert_standalone_cover(page, editor)
             await self._set_cover_from_body(page, force=patch_mode)
+            await self._drop_standalone_cover_from_body(editor)
             await self._assert_media_ready(page, editor)
             await page.wait_for_timeout(1200)
             await self._save_or_publish(page)

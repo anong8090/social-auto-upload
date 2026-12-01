@@ -919,8 +919,10 @@ def post_article_wechat_mp(title, body, tags, account_file, enableTimer=False, v
         resolved = _resolve_cover_helper(item)
         if resolved and resolved not in effective_inline:
             effective_inline.append(resolved)
-    if cover and cover not in effective_inline:
-        effective_inline.insert(0, cover)
+    # 封面不进入正文图列表：正文图必须与配图锚点一一对应。
+    # 公众号只能「从正文选择」设封面，由上传器临时把封面插入正文、设完再删。
+    if not effective_inline and cover:
+        effective_inline = [cover]
     publish_date = 0
     if enableTimer:
         publish_datetimes = generate_schedule_time_next_day(1, videos_per_day, daily_times, start_days)

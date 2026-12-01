@@ -32,11 +32,15 @@ from pathlib import Path
 from craft import (
     BLUE,
     FILLS,
+    HAIR,
     INK,
     MIST,
+    MUTE,
     NAVY,
+    NIGHT,
     ORANGE,
     SLATE,
+    SOFT,
     TEAL,
     TINTS,
     WHITE,
@@ -57,7 +61,8 @@ EPISODE_COLOR_SEQ = ["navy", "blue", "teal", "orange"]
 
 
 def collect_text(spec: dict, image: dict) -> str:
-    chunks = [image.get("kicker", ""), image.get("title", ""), image.get("footer", "")]
+    chunks = [image.get("kicker", ""), image.get("title", ""), image.get("footer", ""),
+              image.get("subtitle", "")]
     chunks.extend(image.get("points") or [])
     for card in image.get("cards") or []:
         chunks.append(card.get("label", ""))
@@ -98,45 +103,44 @@ def draw_cards(board: Board, image: dict):
         raise SystemExit("cards 布局只放 2 或 3 张卡，一张图只讲一件事")
     board.header(image["kicker"], image["title"])
     if board.size == "16x9":
-        gap = 28
-        width = (board.w - 160 - gap * (len(cards) - 1)) // len(cards)
-        x = 80
+        gap = 32
+        width = (board.w - 192 - gap * (len(cards) - 1)) // len(cards)
+        x = 96
         for index, card in enumerate(cards, 1):
-            _card_wide(board, card, index, x, 292, x + width, 860)
+            _card_wide(board, card, index, x, 348, x + width, 928)
             x += width + gap
     else:
-        y = 250
-        height = 280
+        y = 348
+        height = 236
         for index, card in enumerate(cards, 1):
-            _card_flat(board, card, index, 56, y, board.w - 56, y + height)
-            y += height + 24
+            _card_flat(board, card, index, 72, y, board.w - 72, y + height)
+            y += height + 28
     if image.get("footer"):
         board.footer(image["footer"])
 
 
 def _card_wide(board: Board, card: dict, index: int, x1, y1, x2, y2):
     fill = color_of(card.get("color", "blue"))
-    board.panel((x1, y1, x2, y2), WHITE)
-    board.panel((x1, y1, x2, y1 + 216), fill)
-    board.draw.rectangle((x1, y1 + 168, x2, y1 + 216), fill=fill)
-    board.text((x1 + 48, y1 + 36), f"{index:02d}", 36, WHITE)
-    board.text((x1 + 48, y1 + 96), card["label"], 72, WHITE, max_width=x2 - x1 - 96)
-    y = y1 + 276
+    board.card((x1, y1, x2, y2))
+    board.bar((x1 + 44, y1 + 48, x1 + 108, y1 + 112), fill, radius=32)
+    board.text((x1 + 76, y1 + 80), f"{index:02d}", 30, WHITE, anchor="mm")
+    board.text((x1 + 44, y1 + 184), card["label"], 68, INK, max_width=x2 - x1 - 88)
+    y = y1 + 286
     for line in card.get("lines") or []:
-        board.text((x1 + 48, y), line, 52, INK, max_width=x2 - x1 - 96)
-        y += 84
+        board.text((x1 + 44, y), line, 44, SLATE, max_width=x2 - x1 - 88)
+        y += 70
+    board.bar((x1 + 44, y2 - 60, x1 + 116, y2 - 50), fill, radius=5)
 
 
 def _card_flat(board: Board, card: dict, index: int, x1, y1, x2, y2):
     fill = color_of(card.get("color", "blue"))
-    board.panel((x1, y1, x2, y2), WHITE)
-    board.panel((x1, y1, x1 + 220, y2), fill)
-    board.text((x1 + 110, y1 + 92), f"{index:02d}", 36, WHITE, anchor="mm")
-    board.text((x1 + 110, y1 + 168), card["label"], 48, WHITE, anchor="mm", max_width=180)
-    y = y1 + 48
-    for line in (card.get("lines") or [])[:3]:
-        board.text((x1 + 260, y), line, 44, INK, max_width=x2 - x1 - 300)
-        y += 72
+    board.card((x1, y1, x2, y2), radius=26)
+    board.bar((x1 + 40, y1 + 44, x1 + 48, y1 + 192), fill, radius=4)
+    board.text((x1 + 80, y1 + 44), card["label"], 50, INK, max_width=x2 - x1 - 140)
+    y = y1 + 124
+    for line in (card.get("lines") or [])[:2]:
+        board.text((x1 + 80, y), line, 40, SLATE, max_width=x2 - x1 - 140)
+        y += 56
 
 
 def draw_split(board: Board, image: dict):
@@ -144,24 +148,24 @@ def draw_split(board: Board, image: dict):
     if board.size != "16x9":
         raise SystemExit("split 布局只用于 16x9，竖版改用 rows")
     left, center, right = image["left"], image["center"], image["right"]
-    top, bottom = 292, 860
-    board.panel((72, top, 848, bottom), WHITE)
-    board.panel((876, top, 1044, bottom), ORANGE, radius=36)
-    board.panel((1072, top, 1848, bottom), NAVY)
-    board.text((120, 340), left["title"], 64, INK, max_width=680)
-    y = 470
+    top, bottom = 336, 928
+    board.card((96, top, 900, bottom))
+    board.panel((932, top, 1068, bottom), NAVY, radius=24)
+    board.card((1100, top, 1824, bottom), fill=NAVY)
+    board.text((144, top + 56), left["title"], 62, INK, max_width=712)
+    y = top + 200
     for index, line in enumerate(left.get("lines") or [], 1):
-        board.panel((120, y, 196, y + 72), BLUE, radius=16)
-        board.text((158, y + 36), f"{index:02d}", 32, WHITE, anchor="mm")
-        board.text((224, y + 36), line, 48, INK, anchor="lm", max_width=560)
-        y += 96
+        board.dot(164, y + 24, 10, BLUE)
+        board.text((200, y), line, 44, INK, max_width=660)
+        y += 88
     for index, line in enumerate(center.get("lines") or []):
-        board.text((960, 500 + index * 90), line, 44, WHITE, anchor="mm", max_width=150)
-    board.text((1120, 340), right["title"], 64, WHITE, max_width=680)
-    y = 500
+        board.text((1000, top + 120 + index * 112), line, 40, SOFT, anchor="mm",
+                   max_width=120)
+    board.text((1140, top + 56), right["title"], 62, WHITE, max_width=644)
+    y = top + 232
     for line in right.get("lines") or []:
-        board.text((1120, y), line, 52, WHITE, max_width=680)
-        y += 100
+        board.text((1140, y), line, 44, SOFT, max_width=644)
+        y += 96
     if image.get("footer"):
         board.footer(image["footer"])
 
@@ -171,38 +175,65 @@ def draw_rows(board: Board, image: dict):
     if not 2 <= len(rows) <= 3:
         raise SystemExit("rows 布局只放 2 或 3 行")
     board.header(image["kicker"], image["title"])
-    y = 300 if board.size == "16x9" else 260
-    height = 176 if board.size == "16x9" else 240
-    step = 196 if board.size == "16x9" else 270
+    if board.size == "16x9":
+        y, height, step = 356, 176, 196
+    else:
+        y, height, step = 360, 240, 268
     for row in rows:
         fill = color_of(row.get("color", "blue"))
-        tint = TINTS[row.get("color", "blue")]
-        board.panel((80, y, board.w - 80, y + height), tint, radius=24)
-        board.panel((112, y + 36, 392, y + height - 36), fill, radius=20)
-        board.text((252, y + height / 2), row["label"], 56, WHITE, anchor="mm", max_width=240)
-        board.text((440, y + height / 2), row["text"], 48 if board.size == "3x4" else 52, INK, anchor="lm", max_width=board.w - 560)
+        board.card((96, y, board.w - 96, y + height), radius=26)
+        board.bar((132, y + 40, 140, y + height - 40), fill, radius=4)
+        board.text((184, y + (height - 56) / 2 - 8), row["label"],
+                   52 if board.size == "16x9" else 44, INK,
+                   max_width=300 if board.size == "16x9" else 280)
+        text_x = 520 if board.size == "16x9" else 420
+        board.text((text_x, y + (height - 48) / 2 - 4), row["text"],
+                   44 if board.size == "16x9" else 40, SLATE,
+                   max_width=board.w - 96 - text_x - 60)
         y += step
+    if image.get("footer"):
+        board.footer(image["footer"])
+
+
+def draw_article_cover(board: Board, image: dict):
+    """公众号封面（2.35:1）：居中构图，微信按 1:1 裁切时中心内容仍完整。
+
+    缩略图很小，所以只有三层：短标签、一句主标题、一行副标题。
+    """
+    if board.size != "cover":
+        raise SystemExit("article_cover 只用于 cover 尺寸 2160x920")
+    cx = board.w / 2
+    # 两侧极淡的描边圆，拉长画面但不抢中心
+    board.draw.ellipse((120, 190, 820, 850), outline=(36, 52, 88), width=3)
+    board.draw.ellipse((1340, 190, 2040, 850), outline=(36, 52, 88), width=3)
+    board.text((cx, 168), image.get("kicker", ""), 44, (120, 196, 255),
+               anchor="mm", max_width=board.w - 520)
+    board.text((cx, 396), image["title"], 96, WHITE, anchor="mm", max_width=1720)
+    board.bar((cx - 44, 532, cx + 44, 541), ORANGE, radius=4)
+    if image.get("subtitle"):
+        board.text((cx, 646), image["subtitle"], 54, SOFT, anchor="mm", max_width=1720)
 
 
 def draw_cover(board: Board, image: dict, line: str):
     if line != "mainline":
         raise SystemExit("cover 带界面截图只给主线；个人 IP 用 cards、split 或 rows")
-    left = board.logo() if image.get("logo", True) else 80
+    left = board.logo() if image.get("logo", True) else 96
     board.header(image["kicker"], image["title"], left=left)
     points = image.get("points") or []
     if not 2 <= len(points) <= 3:
         raise SystemExit("cover 只放 2 或 3 个短句")
     if board.size == "16x9" and image.get("shot"):
-        board.shot(image["shot"], (1120, 300, 1840, 860))
-        max_width = 980
+        board.card((1140, 348, 1824, 928))
+        board.shot(image["shot"], (1160, 368, 1804, 908))
+        max_width = 940
     else:
-        max_width = board.w - 160
-    y = 340 if board.size == "16x9" else 280
+        max_width = board.w - 192
+    y = 372 if board.size == "16x9" else 344
     for index, point in enumerate(points, 1):
-        board.panel((80, y, 168, y + 84), TEAL, radius=18)
-        board.text((124, y + 42), f"{index:02d}", 32, WHITE, anchor="mm")
-        board.text((196, y + 42), point, 48, INK, anchor="lm", max_width=max_width - 140)
-        y += 120
+        board.dot(126, y + 28, 12, (TEAL, BLUE, ORANGE)[(index - 1) % 3])
+        board.text((168, y), point, 50 if board.size == "16x9" else 44, INK,
+                   max_width=max_width - 72)
+        y += 148 if board.size == "16x9" else 132
     if image.get("footer"):
         board.footer(image["footer"])
 
@@ -215,25 +246,26 @@ def draw_statement(board: Board, image: dict):
     if not 2 <= len(blocks) <= 3:
         raise SystemExit("statement 布局放 2 或 3 组内容")
     board.header(image["kicker"], image["title"])
-    board.panel((80, 292, 760, 860), NAVY, radius=36)
-    board.text((128, 360), blocks[0]["title"], 72, WHITE, max_width=584)
-    y = 500
+    board.card((96, 336, 860, 928), fill=NIGHT)
+    board.text((148, 400), blocks[0]["title"], 62, WHITE, max_width=664)
+    y = 552
     for line in blocks[0].get("lines") or []:
-        board.text((128, y), line, 52, WHITE, max_width=584)
-        y += 96
-    x = 808
-    width = (1840 - x - 28 * (len(blocks) - 1)) // (len(blocks) - 1)
+        board.text((148, y), line, 44, SOFT, max_width=664)
+        y += 72
+    x = 892
+    width = (1824 - x - 32 * (len(blocks) - 2)) // (len(blocks) - 1)
     for index, block in enumerate(blocks[1:], 1):
         fill = color_of(block.get("color", "blue"))
-        board.panel((x, 292, x + width, 860), WHITE)
-        board.panel((x, 292, x + width, 388), fill)
-        board.text((x + 36, 340), f"{index:02d}", 36, WHITE, anchor="lm")
-        board.text((x + 36, 458), block["title"], 56, INK, max_width=width - 72)
-        y = 560
+        board.card((x, 336, x + width, 928))
+        board.bar((x + 40, 384, x + 104, 448), fill, radius=32)
+        board.text((x + 72, 416), f"{index:02d}", 30, WHITE, anchor="mm")
+        board.text((x + 40, 508), block["title"], 56, INK, max_width=width - 80)
+        y = 624
         for line in block.get("lines") or []:
-            board.text((x + 36, y), line, 44, INK, max_width=width - 72)
-            y += 78
-        x += width + 28
+            board.text((x + 40, y), line, 42, SLATE, max_width=width - 80)
+            y += 66
+        board.bar((x + 40, 848, x + 112, 858), fill, radius=5)
+        x += width + 32
     if image.get("footer"):
         board.footer(image["footer"])
 
@@ -244,16 +276,16 @@ def draw_compare(board: Board, image: dict):
         raise SystemExit("compare 布局只用于 16x9")
     top, bottom = image["top"], image["bottom"]
     board.header(image["kicker"], image["title"])
-    board.panel((80, 292, 1840, 548), WHITE)
-    board.panel((80, 580, 1840, 860), NAVY)
-    board.panel((80, 292, 168, 548), ORANGE)
-    board.text((124, 420), "旧", 52, WHITE, anchor="mm")
-    board.text((220, 356), top["title"], 60, INK, max_width=1520)
-    board.text((220, 454), "；".join(top.get("lines") or []), 48, SLATE, max_width=1520)
-    board.panel((80, 580, 168, 860), TEAL)
-    board.text((124, 720), "新", 52, WHITE, anchor="mm")
-    board.text((220, 648), bottom["title"], 60, WHITE, max_width=1520)
-    board.text((220, 760), "；".join(bottom.get("lines") or []), 48, WHITE, max_width=1520)
+    board.card((96, 336, 1824, 608))
+    board.bar((96, 336, 108, 608), ORANGE, radius=6)
+    board.text((160, 396), "旧", 40, ORANGE)
+    board.text((160, 452), top["title"], 58, INK, max_width=1580)
+    board.text((160, 546), "；".join(top.get("lines") or []), 42, SLATE, max_width=1580)
+    board.card((96, 648, 1824, 928), fill=NIGHT)
+    board.bar((96, 648, 108, 928), TEAL, radius=6)
+    board.text((160, 704), "新", 40, (120, 196, 255))
+    board.text((160, 760), bottom["title"], 58, WHITE, max_width=1580)
+    board.text((160, 854), "；".join(bottom.get("lines") or []), 42, SOFT, max_width=1580)
     if image.get("footer"):
         board.footer(image["footer"])
 
@@ -266,18 +298,19 @@ def draw_path(board: Board, image: dict):
     if not 2 <= len(steps) <= 4:
         raise SystemExit("path 布局放 2 到 4 步")
     board.header(image["kicker"], image["title"])
-    gap = 32
-    width = (board.w - 160 - gap * (len(steps) - 1)) // len(steps)
-    x = 80
+    gap = 40
+    width = (board.w - 192 - gap * (len(steps) - 1)) // len(steps)
+    x = 96
     for index, step in enumerate(steps, 1):
         fill = color_of(step.get("color", "blue"))
-        board.panel((x, 320, x + width, 820), WHITE)
-        board.panel((x, 320, x + width, 420), fill)
-        board.text((x + 40, 370), f"{index:02d}", 36, WHITE, anchor="lm")
-        board.text((x + 40, 500), step["label"], 60, INK, max_width=width - 80)
-        board.text((x + 40, 620), step["text"], 44, SLATE, max_width=width - 80)
+        board.card((x, 360, x + width, 900))
+        board.bar((x + 40, 408, x + 104, 472), fill, radius=32)
+        board.text((x + 72, 440), f"{index:02d}", 30, WHITE, anchor="mm")
+        board.text((x + 40, 544), step["label"], 54, INK, max_width=width - 80)
+        board.text((x + 40, 664), step["text"], 42, SLATE, max_width=width - 80)
         if index < len(steps):
-            board.draw.line((x + width + 6, 570, x + width + gap - 6, 570), fill=ORANGE, width=8)
+            board.draw.line((x + width + 8, 630, x + width + gap - 8, 630),
+                            fill=ORANGE, width=6)
         x += width + gap
     if image.get("footer"):
         board.footer(image["footer"])
@@ -291,16 +324,19 @@ def draw_hero(board: Board, image: dict):
     points = image.get("points") or []
     if not 2 <= len(points) <= 3:
         raise SystemExit("hero 布局放 2 或 3 条要点")
-    board.panel((0, 0, 900, board.h), NAVY)
-    board.text((80, 120), hero.get("tag", ""), 48, ORANGE, max_width=760)
-    board.text((80, 300), hero["title"], 116, WHITE, max_width=760)
+    board.panel((0, 0, 920, board.h), NIGHT, radius=0)
+    board.bar((112, 168, 122, 224), ORANGE, radius=5)
+    board.text((152, 156), hero.get("tag", ""), 40, (120, 196, 255), max_width=680)
+    board.text((112, 316), hero["title"], 104, WHITE, max_width=700)
     if hero.get("line"):
-        board.text((80, 640), hero["line"], 64, WHITE, max_width=760)
-    y = 140
+        board.text((112, 640), hero["line"], 50, SOFT, max_width=700)
+    y = 200
     for index, point in enumerate(points, 1):
-        board.text((980, y), f"{index:02d}", 44, ORANGE)
-        board.text((980, y + 70), point, 64, INK, max_width=860)
-        y += 270
+        board.text((992, y), f"{index:02d}", 40, ORANGE)
+        board.text((992, y + 66), point, 52, INK, max_width=860)
+        if index < len(points):
+            board.rule(992, 1800, y + 182)
+        y += 240
 
 
 def draw_matrix(board: Board, image: dict):
@@ -311,34 +347,44 @@ def draw_matrix(board: Board, image: dict):
     if len(cells) != 4:
         raise SystemExit("matrix 布局必须 4 格")
     colors = ("blue", "teal", "orange", "navy")
-    positions = ((80, 100, 900, 500), (940, 100, 1840, 500),
-                 (80, 560, 900, 960), (940, 560, 1840, 960))
+    positions = ((96, 96, 926, 520), (966, 96, 1824, 520),
+                 (96, 560, 926, 984), (966, 560, 1824, 984))
     for (x1, y1, x2, y2), cell, color in zip(positions, cells, colors):
         fill = color_of(cell.get("color", color))
-        board.panel((x1, y1, x2, y2), fill, radius=30)
-        board.text((x1 + 40, y1 + 34), cell.get("label", ""), 42, WHITE, max_width=x2 - x1 - 80)
-        board.text((x1 + 40, y1 + 130), cell["title"], 72, WHITE, max_width=x2 - x1 - 80)
+        deep = fill in (NAVY, NIGHT)
+        board.card((x1, y1, x2, y2), radius=28, fill=NAVY if deep else WHITE)
+        board.bar((x1 + 40, y1 + 40, x1 + 104, y1 + 48), fill, radius=4)
+        board.text((x1 + 40, y1 + 76), cell.get("label", ""), 40,
+                   SOFT if deep else MUTE, max_width=x2 - x1 - 80)
+        board.text((x1 + 40, y1 + 152), cell["title"], 66,
+                   WHITE if deep else INK, max_width=x2 - x1 - 80)
         if cell.get("line"):
-            board.text((x1 + 40, y1 + 250), cell["line"], 50, WHITE, max_width=x2 - x1 - 80)
+            board.text((x1 + 40, y1 + 268), cell["line"], 44,
+                       SOFT if deep else SLATE, max_width=x2 - x1 - 80)
+        board.bar((x1 + 40, y2 - 56, x1 + 112, y2 - 46), fill, radius=5)
 
 
 def draw_question(board: Board, image: dict):
-    """大问句 + 竖向色带分隔的两段回答：不用页脚。"""
+    """大问句 + 两张浅卡承载的两段回答：不用页脚。"""
     if board.size != "16x9":
         raise SystemExit("question 布局只用于 16x9")
-    board.text((80, 100), image["question"], 96, NAVY, max_width=1760)
-    board.panel((80, 300, 112, 900), ORANGE, radius=12)
+    board.text((96, 100), image["question"], 84, INK, max_width=1728)
     answers = image.get("answers") or []
     if len(answers) != 2:
         raise SystemExit("question 布局必须 2 段回答")
-    y = 340
-    for answer in answers:
-        board.text((180, y), answer["title"], 68, INK, max_width=1600)
-        board.text((180, y + 110), answer["line"], 52, SLATE, max_width=1600)
-        y += 330
+    y = 330
+    for index, answer in enumerate(answers, 1):
+        fill = ORANGE if index == 1 else TEAL
+        board.card((96, y, 1824, y + 272), radius=26)
+        board.bar((132, y + 48, 140, y + 224), fill, radius=4)
+        board.text((184, y + 48), f"{index:02d}", 34, fill)
+        board.text((184, y + 104), answer["title"], 58, INK, max_width=1560)
+        board.text((184, y + 194), answer["line"], 42, SLATE, max_width=1560)
+        y += 312
 
 
 LAYOUTS = {
+    "article_cover": draw_article_cover,
     "cards": draw_cards,
     "split": draw_split,
     "rows": draw_rows,
@@ -462,14 +508,30 @@ def render_episode(spec: dict) -> list[Path]:
         p.setdefault("kicker", spec.get("theme", ""))
         p.setdefault("footer", "")
 
-    # 5. 逐张渲染
+    # 5. 独立封面（公众号 2.35:1），不参与正文配图与联排
+    cover_path = None
+    cover_spec = spec.get("cover")
+    if cover_spec:
+        cover = dict(cover_spec)
+        cover.setdefault("size", "cover")
+        cover.setdefault("layout", "article_cover")
+        cover.setdefault("kicker", spec.get("theme", ""))
+        cover.setdefault("file", f"00_封面_2.35x1_{spec['theme'][:20]}.png".replace(" ", "_"))
+        reject_copy(collect_text(spec, cover), line)
+        cover_board = Board("cover", seed=5)
+        draw_article_cover(cover_board, cover)
+        cover_target = out / cover["file"]
+        cover_board.save(cover_target)
+        cover_path = cover_target
+
+    # 6. 逐张渲染正文配图
     written = []
     for p in panels:
         reject_copy(collect_text(spec, p), line)
         layout = p["layout"]
         if layout not in LAYOUTS:
             raise SystemExit(f"未知布局 {layout}")
-        board = Board(p.get("size", "16x9"))
+        board = Board(p.get("size", "16x9"), seed=11 + 7 * len(written))
         if layout == "cover":
             draw_cover(board, p, line)
         else:
@@ -478,13 +540,19 @@ def render_episode(spec: dict) -> list[Path]:
         board.save(target)
         written.append(target)
 
-    # 6. 生成联排预览
+    # 7. 生成联排预览
     _build_preview(written, out)
 
-    # 7. 写入注册表
+    # 8. 写入注册表
     registry = _load_registry()
     episode_key = spec.get("theme", "unknown")
     registry[episode_key] = {}
+    if cover_path is not None:
+        registry[episode_key][cover_path.name] = {
+            "hash": _image_hash(cover_path),
+            "layout": "article_cover",
+            "theme": cover.get("title", ""),
+        }
     for p, path in zip(panels, written):
         registry[episode_key][p["file"]] = {
             "hash": _image_hash(path),
@@ -512,10 +580,10 @@ def render_spec(path: Path) -> list[Path]:
         if layout not in LAYOUTS:
             raise SystemExit(f"未知布局 {layout}")
         if layout == "cover":
-            board = Board(image.get("size", "16x9"))
+            board = Board(image.get("size", "16x9"), seed=11 + 7 * len(written))
             draw_cover(board, image, line)
         else:
-            board = Board(image.get("size", "16x9"))
+            board = Board(image.get("size", "16x9"), seed=11 + 7 * len(written))
             LAYOUTS[layout](board, image)
         target = out / image["file"]
         board.save(target)

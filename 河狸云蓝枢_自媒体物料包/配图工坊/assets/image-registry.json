@@ -51,18 +51,23 @@
     }
   },
   "别让AI替你做判断": {
+    "00_封面_2.35x1_别让AI替你做判断.png": {
+      "hash": "9527c25528613d49",
+      "layout": "article_cover",
+      "theme": "一个词，四种口径"
+    },
     "01_16x9_别让AI替你做判断.png": {
-      "hash": "4f6b891dc5cc146c",
+      "hash": "c93ff4ec14e773ad",
       "layout": "question",
       "theme": ""
     },
     "02_16x9_别让AI替你做判断.png": {
-      "hash": "75493042112fef95",
+      "hash": "7f93977edbe49d8c",
       "layout": "hero",
       "theme": ""
     },
     "03_16x9_别让AI替你做判断.png": {
-      "hash": "cb5959af05fb8e69",
+      "hash": "e150be06b2f33916",
       "layout": "matrix",
       "theme": ""
     }
