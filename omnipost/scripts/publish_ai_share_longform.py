@@ -56,17 +56,35 @@ def parse_content(day_dir: Path) -> dict:
     return {"title": title, "body": body, "html": html}
 
 
+COVER_PREFIXES = ("00_封面", "封面_", "cover_")
+
+
+def is_cover_image(path: Path) -> bool:
+    return path.name.startswith(COVER_PREFIXES)
+
+
 def collect_images(day_dir: Path) -> list[Path]:
+    """正文配图：排除单独的公众号封面文件。"""
     return sorted(
         p for p in day_dir.iterdir()
-        if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES
+        if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES and not is_cover_image(p)
     )
+
+
+def collect_cover(day_dir: Path) -> Path | None:
+    """公众号独立封面（2.35:1），没有则返回 None，回退用第一张正文图。"""
+    covers = sorted(
+        p for p in day_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES and is_cover_image(p)
+    )
+    return covers[0] if covers else None
 
 
 def check_content(day_dir: Path, min_chars: int, platforms: list[int]) -> dict:
     content = parse_content(day_dir)
     title, body = content["title"], content["body"]
     images = collect_images(day_dir)
+    cover = collect_cover(day_dir)
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -98,6 +116,15 @@ def check_content(day_dir: Path, min_chars: int, platforms: list[int]) -> dict:
 
     if not images:
         errors.append("目录中没有配图；至少需要 1 张")
+    if cover is not None:
+        try:
+            from PIL import Image as _Img
+            with _Img.open(cover) as _im:
+                ratio = _im.width / _im.height
+            if abs(ratio - 2.35) > 0.08:
+                warnings.append(f"封面 {cover.name} 比例 {ratio:.2f}，公众号封面应为 2.35:1")
+        except Exception:
+            warnings.append("封面比例无法读取，请人工确认是 2.35:1")
     hashes: dict[str, Path] = {}
     for image in images:
         digest = hashlib.sha256(image.read_bytes()).hexdigest()
@@ -149,6 +176,7 @@ def check_content(day_dir: Path, min_chars: int, platforms: list[int]) -> dict:
         "html": content["html"],
         "body_chars": body_chars,
         "images": images,
+        "cover": cover,
         "anchors": anchors,
         "errors": errors,
         "warnings": warnings,
@@ -234,7 +262,7 @@ def main() -> int:
                     body=body_for_wechat,
                     tags=[],
                     account_file=accounts,
-                    cover_path=str(assets["images"][0]),
+                    cover_path=str(assets["cover"] or assets["images"][0]),
                     file_list=[str(p) for p in assets["images"]],
                     is_draft=True,
                     dry_run=False,
@@ -250,8 +278,9 @@ def main() -> int:
                     body=share.to_plain_text(assets["body"]),
                     tags=[],
                     account_file=accounts,
-                    cover_path=str(assets["images"][0]),
-                    inline_image_paths=[str(p) for p in assets["images"][1:2]],
+                    cover_path=str(assets["cover"] or assets["images"][0]),
+                    inline_image_paths=[str(p) for p in (
+                        assets["images"][0:1] if assets["cover"] else assets["images"][1:2])],
                     work_statements=["引用AI"],
                     is_draft=True,
                     prepare_only=False,
@@ -275,6 +304,7 @@ def main() -> int:
         "title": assets["title"],
         "body_chars": assets["body_chars"],
         "images": [p.name for p in assets["images"]],
+        "cover": assets["cover"].name if assets["cover"] else None,
         "results": results,
         "screenshot": str(screenshot_copy) if screenshot_copy and screenshot_copy.is_file() else "",
     }

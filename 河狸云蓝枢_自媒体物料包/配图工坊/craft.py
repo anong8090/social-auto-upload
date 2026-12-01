@@ -3,31 +3,41 @@
 """个人 IP 与蓝枢主线共用的配图画布。
 
 按手机阅读宽度画：1920 画布缩到约 390px 后，说明文字仍要能读。
-说明文字不小于 40px。不铺工程网格，不改用细体小字。
+底图走程序化质感（渐变 + 柔和光斑 + 细噪点），卡片带柔和投影与发丝边。
+不铺工程网格，不用细体小字。
 """
 
 from __future__ import annotations
 
+import random
 import re
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 MATERIAL = ROOT / "河狸云蓝枢_自媒体物料包"
 LOGO = MATERIAL / "品牌标准资产" / "official_logo_transparent.png"
 SHOTS = MATERIAL / "图片素材" / "产品真实界面截图"
 
-SIZES = {"16x9": (1920, 1080), "3x4": (1080, 1440)}
+SIZES = {"16x9": (1920, 1080), "3x4": (1080, 1440), "cover": (2160, 920)}
+
+# 主色板：大面积用深色与浅底，饱和色只出现在小面积强调上
 NAVY = (11, 19, 43)
-INK = (16, 42, 67)
-SLATE = (71, 85, 105)
-BLUE = (29, 78, 216)
-ORANGE = (194, 65, 12)
-TEAL = (15, 118, 110)
+NIGHT = (13, 22, 44)
+INK = (18, 38, 61)
+SLATE = (86, 101, 121)
+MUTE = (124, 139, 157)
+BLUE = (37, 84, 216)
+ORANGE = (198, 74, 18)
+TEAL = (16, 118, 110)
 WHITE = (255, 255, 255)
 MIST = (244, 248, 252)
-LINE = (214, 226, 240)
+HAIR = (223, 232, 244)
+SOFT = (206, 219, 235)
+PAPER_TOP = (252, 254, 255)
+PAPER_BOTTOM = (235, 242, 251)
+
 TINTS = {
     "blue": (239, 246, 255),
     "teal": (236, 253, 245),
@@ -37,6 +47,14 @@ TINTS = {
 FILLS = {"navy": NAVY, "blue": BLUE, "teal": TEAL, "orange": ORANGE, "ink": INK, "white": WHITE}
 WEIGHT = {"medium": 7, "semibold": 11}
 BANNED = ("个人IP", "个人 IP", "AI 应用思考", "AI应用思考")
+
+# 字号阶梯（1920×1080 基准）：标题 / 主张 / 正文 / 注释
+STEPS = {
+    "title": 96,
+    "lead": 62,
+    "body": 46,
+    "note": 38,
+}
 
 
 def find_pingfang() -> Path:
@@ -78,6 +96,8 @@ def check_palette() -> None:
     for fill, label in ((BLUE, "蓝"), (TEAL, "青"), (ORANGE, "橙"), (NAVY, "深蓝")):
         require_contrast(WHITE, fill, 4.5, f"白字在{label}底")
     require_contrast(ORANGE, MIST, 3, "橙色短句在浅底")
+    # 深色卡片上的浅色正文
+    require_contrast(SOFT, NIGHT, 4.5, "浅字在深色卡")
 
 
 def font(size: int, weight: str = "semibold") -> ImageFont.FreeTypeFont:
@@ -91,24 +111,87 @@ def reject_copy(text: str, line: str) -> None:
         raise SystemExit(f"个人 IP 配图不能出现品牌专名：{text}")
 
 
+def backdrop(width: int, height: int, seed: int = 7) -> Image.Image:
+    """竖向渐变 + 两团柔和光斑 + 极细噪点，制造纸张质感。"""
+    rng = random.Random(seed)
+    grad = Image.new("RGB", (1, height))
+    gd = ImageDraw.Draw(grad)
+    for y in range(height):
+        t = y / max(height - 1, 1)
+        gd.point((0, y), fill=tuple(
+            int(PAPER_TOP[i] + (PAPER_BOTTOM[i] - PAPER_TOP[i]) * t) for i in range(3)))
+    base = grad.resize((width, height), Image.Resampling.BILINEAR)
+
+    for color, fx, fy, fr, alpha in (
+        ((180, 214, 255), 0.12, 0.14, 0.34, 46),
+        ((214, 244, 236), 0.90, 0.89, 0.37, 40),
+    ):
+        cx, cy = int(width * fx), int(height * fy)
+        r = int(max(width, height) * fr)
+        glow = Image.new("L", (width, height), 0)
+        ImageDraw.Draw(glow).ellipse((cx - r, cy - r, cx + r, cy + r), fill=alpha)
+        glow = glow.filter(ImageFilter.GaussianBlur(max(r // 2, 1)))
+        layer = Image.new("RGB", (width, height), color)
+        base = Image.composite(layer, base, glow)
+
+    noise = Image.effect_noise((width, height), rng.randint(10, 16)).convert("L")
+    noise = noise.point(lambda v: int(128 + (v - 128) * 0.08))
+    grain = Image.merge("RGB", (noise, noise, noise))
+    return Image.blend(base, grain, 0.035)
+
+
+def cover_backdrop(width: int, height: int, seed: int = 7) -> Image.Image:
+    """公众号封面底：深色渐变 + 边缘柔光 + 细噪点，中心留干净区域放标题。"""
+    rng = random.Random(seed)
+    top, bottom = (17, 28, 54), (8, 13, 28)
+    grad = Image.new("RGB", (1, height))
+    gd = ImageDraw.Draw(grad)
+    for y in range(height):
+        t = y / max(height - 1, 1)
+        gd.point((0, y), fill=tuple(
+            int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
+    base = grad.resize((width, height), Image.Resampling.BILINEAR)
+
+    for color, fx, fy, fr, alpha in (
+        ((37, 84, 216), 0.86, 0.18, 0.30, 58),
+        ((16, 118, 110), 0.10, 0.88, 0.26, 44),
+    ):
+        cx, cy = int(width * fx), int(height * fy)
+        r = int(max(width, height) * fr)
+        glow = Image.new("L", (width, height), 0)
+        ImageDraw.Draw(glow).ellipse((cx - r, cy - r, cx + r, cy + r), fill=alpha)
+        glow = glow.filter(ImageFilter.GaussianBlur(max(r // 2, 1)))
+        layer = Image.new("RGB", (width, height), color)
+        base = Image.composite(layer, base, glow)
+
+    noise = Image.effect_noise((width, height), rng.randint(8, 14)).convert("L")
+    noise = noise.point(lambda v: int(128 + (v - 128) * 0.06))
+    grain = Image.merge("RGB", (noise, noise, noise))
+    return Image.blend(base, grain, 0.03)
+
+
 class Board:
-    def __init__(self, size: str):
+    def __init__(self, size: str, seed: int = 7):
         if size not in SIZES:
-            raise SystemExit(f"只支持 16x9 或 3x4，收到 {size}")
+            raise SystemExit(f"只支持 16x9 / 3x4 / cover，收到 {size}")
         self.size = size
         self.w, self.h = SIZES[size]
-        self.image = Image.new("RGB", (self.w, self.h), MIST)
+        if size == "cover":
+            self.image = cover_backdrop(self.w, self.h, seed)
+        else:
+            self.image = backdrop(self.w, self.h, seed)
         self.draw = ImageDraw.Draw(self.image)
 
     def text(self, xy, content, size, color, weight="semibold", anchor=None, max_width=None):
         content = str(content)
-        # 手机阅读下限：说明文字一律 64px+（缩到 375px 宽约 12.5px）。
-        # 序号圆标里的 1~2 位数字例外，保留小号；标题本来就 ≥64，不参与。
+        if not content:
+            return
+        # 手机阅读下限：正文类不小于 40px；序号徽章里的 1~2 位数字例外。
         is_seq = bool(re.fullmatch(r"\d{1,2}", content))
-        if not is_seq and size < 64:
-            size = 64
-        if size < 32 or (size < 40 and not is_seq):
+        if not is_seq and size < 40:
             raise SystemExit(f"说明文字不小于 40px：{content} {size}px")
+        if is_seq and size < 28:
+            raise SystemExit(f"序号不小于 28px：{content} {size}px")
         if max_width is not None:
             box = self.draw.textbbox((0, 0), content, font=font(size, weight))
             width = box[2] - box[0]
@@ -116,18 +199,45 @@ class Board:
                 raise SystemExit(f"文字超出宽度：{content} {width}px > {max_width}px")
         self.draw.text(xy, content, font=font(size, weight), fill=color, anchor=anchor)
 
+    def card(self, box, radius=32, fill=WHITE, shadow=26):
+        """白卡 + 柔和投影 + 发丝边，是所有版式的基础材质。"""
+        x1, y1, x2, y2 = box
+        sh = Image.new("L", self.image.size, 0)
+        ImageDraw.Draw(sh).rounded_rectangle(
+            (x1 + 2, y1 + 14, x2 + 2, y2 + 14), radius=radius, fill=shadow)
+        sh = sh.filter(ImageFilter.GaussianBlur(20))
+        shadow_layer = Image.new("RGB", self.image.size, (30, 48, 72))
+        self.image.paste(shadow_layer, (0, 0), sh)
+        self.draw = ImageDraw.Draw(self.image)
+        self.draw.rounded_rectangle((x1, y1, x2, y2), radius=radius, fill=fill,
+                                    outline=HAIR, width=2)
+
     def panel(self, box, fill, radius=28):
         self.draw.rounded_rectangle(box, radius=radius, fill=fill)
 
-    def header(self, kicker: str, title: str, left: int = 80):
-        title_size = 92 if self.size == "16x9" else 72
-        self.text((left, 64), kicker, 48, ORANGE, max_width=self.w - left - 80)
-        self.text((left, 132 if self.size == "16x9" else 128), title, title_size, NAVY, max_width=self.w - left - 80)
+    def bar(self, box, color, radius=8):
+        self.draw.rounded_rectangle(box, radius=radius, fill=color)
+
+    def dot(self, cx, cy, r, color):
+        self.draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=color)
+
+    def rule(self, x1, x2, y, color=HAIR, width=2):
+        self.draw.line((x1, y, x2, y), fill=color, width=width)
+
+    def header(self, kicker: str, title: str, left: int = 96):
+        title_size = STEPS["title"] if self.size == "16x9" else 82
+        self.bar((left, 90, left + 10, 136), ORANGE, radius=5)
+        self.text((left + 30, 78), kicker, 42 if self.size == "16x9" else 40,
+                  MUTE, weight="medium", max_width=self.w - left - 126)
+        self.text((left + 30, 152 if self.size == "16x9" else 146), title, title_size,
+                  INK, max_width=self.w - left - 126)
 
     def footer(self, content: str):
-        top = self.h - 192 if self.size == "3x4" else self.h - 192
-        self.panel((80, top, self.w - 80, top + 112), NAVY, radius=22)
-        self.text((self.w / 2, top + 56), content, 46, WHITE, anchor="mm", max_width=self.w - 240)
+        top = self.h - 124
+        box = (96, top, self.w - 96, top + 88)
+        self.panel(box, NAVY, radius=22)
+        self.text((self.w / 2, top + 44), content, 40, SOFT, anchor="mm",
+                  max_width=self.w - 288)
 
     def logo(self):
         if not LOGO.exists():
@@ -136,8 +246,9 @@ class Board:
         height = 72
         width = int(mark.width * height / mark.height)
         mark = mark.resize((width, height), Image.Resampling.LANCZOS)
-        self.image.paste(mark, (80, 36), mark)
-        return 80 + width + 28
+        self.image.paste(mark, (96, 36), mark)
+        self.draw = ImageDraw.Draw(self.image)
+        return 96 + width + 32
 
     def shot(self, name: str, box):
         path = SHOTS / name
@@ -147,13 +258,15 @@ class Board:
         width, height = x2 - x1, y2 - y1
         src = Image.open(path).convert("RGB")
         scale = max(width / src.width, height / src.height)
-        resized = src.resize((int(src.width * scale), int(src.height * scale)), Image.Resampling.LANCZOS)
+        resized = src.resize((int(src.width * scale), int(src.height * scale)),
+                             Image.Resampling.LANCZOS)
         left = (resized.width - width) // 2
         top = (resized.height - height) // 2
         crop = resized.crop((left, top, left + width, top + height))
         mask = Image.new("L", (width, height), 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, width, height), radius=28, fill=255)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, width, height), radius=24, fill=255)
         self.image.paste(crop, (x1, y1), mask)
+        self.draw = ImageDraw.Draw(self.image)
 
     def save(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
