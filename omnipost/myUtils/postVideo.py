@@ -395,6 +395,8 @@ def post_article_baijiahao(
     ai_generated=False,
     inline_image_paths=None,
     is_draft=False,
+    existing_draft_url="",
+    patch_existing_draft=False,
 ):
     """百家号图文文章发布（contentType=article）。
 
@@ -464,6 +466,8 @@ def post_article_baijiahao(
             ai_generated=ai_generated,
             inline_image_paths=inline_image_paths,
             is_draft=is_draft,
+            existing_draft_url=existing_draft_url,
+            patch_existing_draft=patch_existing_draft,
         )
         # 百家号图文因百度安全验证机制，使用可见窗口执行以便通过验证
         # dry_run 默认也使用 headless 模式（LOCAL_CHROME_HEADLESS=True），不弹窗
