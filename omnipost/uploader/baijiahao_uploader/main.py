@@ -10,7 +10,7 @@ import os
 import time
 import asyncio
 
-from conf import LOCAL_CHROME_PATH, LOCAL_CHROME_HEADLESS
+from conf import BASE_DIR, LOCAL_CHROME_PATH, LOCAL_CHROME_HEADLESS
 from utils.base_social_media import set_init_script
 from utils.log import baijiahao_logger
 from utils.network import async_retry
@@ -643,6 +643,66 @@ BAIJIAHAO_ARTICLE_URLS = [
     "https://baijiahao.baidu.com/builder/rc/edit?type=news&is_from_cms=1",
     "https://baijiahao.baidu.com/builder/rc/edit?type=news",
 ]
+BAIJIAHAO_CONTENT_LIST_URL = "https://baijiahao.baidu.com/builder/rc/content?type=news"
+INLINE_MARKER_RE = re.compile(r"\[\[插图(\d+)\]\]")
+
+
+def find_draft_edit_url(account_files, title: str, *, headless: bool | None = None) -> str:
+    """按标题从百家号内容管理页找既有草稿的「修改」入口，绝不新建第二篇。"""
+    async def _find() -> str:
+        async with async_playwright() as playwright:
+            browser = await _launch_browser(
+                playwright, LOCAL_CHROME_HEADLESS if headless is None else headless
+            )
+            try:
+                for name in account_files:
+                    path = Path(BASE_DIR) / "cookiesFile" / Path(name).name
+                    if not path.is_file():
+                        continue
+                    context = await browser.new_context(
+                        storage_state=str(path),
+                        user_agent=(
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                            "AppleWebKit/537.36 (KHTML, like Gecko) "
+                            "Chrome/127.0.4324.150 Safari/537.36"
+                        ),
+                        viewport={"width": 1440, "height": 900},
+                        locale="zh-CN",
+                    )
+                    context = await set_init_script(context)
+                    page = await context.new_page()
+                    await page.goto(
+                        BAIJIAHAO_CONTENT_LIST_URL,
+                        timeout=60000,
+                        wait_until="domcontentloaded",
+                    )
+                    await page.wait_for_timeout(5000)
+                    item = page.locator(
+                        ".client_pages_content_v2_components_articleItem"
+                    ).filter(has_text=title).first
+                    if not await item.count():
+                        continue
+                    edit = item.locator(".article-action-btn").filter(has_text="修改").first
+                    if not await edit.count():
+                        continue
+                    try:
+                        async with context.expect_page(timeout=12000) as popup_info:
+                            await edit.click(force=True)
+                        editor_page = await popup_info.value
+                        await editor_page.wait_for_timeout(3500)
+                        url = editor_page.url
+                        await editor_page.close()
+                    except Exception:
+                        await edit.click(force=True)
+                        await page.wait_for_timeout(4000)
+                        url = page.url
+                    if "article_id=" in url:
+                        return url
+            finally:
+                await browser.close()
+            return ""
+
+    return asyncio.run(_find())
 
 
 class BaiJiaHaoArticle(object):
@@ -660,6 +720,8 @@ class BaiJiaHaoArticle(object):
         ai_generated=False,
         inline_image_paths=None,
         is_draft=False,
+        existing_draft_url="",
+        patch_existing_draft=False,
     ):
         self.title = (title or "")[:64]
         self.body = body or ""
@@ -678,6 +740,11 @@ class BaiJiaHaoArticle(object):
             str(Path(p).resolve()) for p in (inline_image_paths or [])
             if p and Path(p).is_file()
         ]
+        # 既有草稿原位修补：带 `article_id` 的编辑页直接打开，绝不新建同题草稿。
+        self.existing_draft_url = str(existing_draft_url or "").strip()
+        if patch_existing_draft and "article_id=" not in self.existing_draft_url:
+            raise ValueError("百家号既有草稿修补缺少有效 article_id 编辑页")
+        self.patch_existing_draft = bool(patch_existing_draft)
 
     def _normalize_tags(self) -> list[str]:
         tags = [str(t).strip().lstrip("#") for t in (self.tags or []) if str(t).strip()]
@@ -1064,17 +1131,162 @@ class BaiJiaHaoArticle(object):
             ".cheetah-modal-footer .cheetah-btn-primary",
             ".cheetah-modal-footer button:has-text('确定')",
         ):
-            loc = page.locator(sel).last
+            # 多张弹窗可能同时留在 DOM；只点可见、可点击的那个，不能简单取 .last。
+            loc = page.locator(sel).filter(visible=True)
             try:
-                if await loc.count() and await loc.is_visible():
-                    await loc.click(force=True, timeout=5000)
-                    return True
+                count = await loc.count()
+                for i in range(count - 1, -1, -1):
+                    candidate = loc.nth(i)
+                    if await candidate.is_visible() and not await candidate.is_disabled():
+                        await candidate.click(force=True, timeout=5000)
+                        return True
             except Exception:
                 continue
         return False
 
     async def _insert_inline_images(self, page: Page) -> None:
-        """通过编辑器图片按钮批量插入 16:9 内文图；少于预期则中止发布。"""
+        """通过编辑器图片按钮插入 16:9 内文图；有标记时按段落锚点逐张插入。"""
+        if INLINE_MARKER_RE.search(self.body or ""):
+            await self._fill_body_with_inline_images(page)
+            return
+        await self._insert_inline_images_at_end(page)
+
+    async def _fill_body_with_inline_images(self, page: Page) -> None:
+        """按 `[[插图N]]` 标记把内文图插到母本指定段落，禁止堆在文末。
+
+        正文先以干净段落注入；再从后往前把图片插到锚点段落末尾，避免前面的
+        插图改变后面段落的 DOM 位置。插图只能落在两段正文之间，不能把正文截断。
+        """
+        paths = [Path(p) for p in self.inline_image_paths if Path(p).is_file()]
+        markers = [int(x) for x in INLINE_MARKER_RE.findall(self.body or "")]
+        if not markers or sorted(markers) != list(range(1, len(paths) + 1)):
+            raise RuntimeError(
+                f"百家号插图标记与内文图数量不一致: markers={markers}, images={len(paths)}"
+            )
+        editor = await self._wait_for_body_editor(page)
+        if not editor:
+            raise RuntimeError("未找到百家号正文编辑区")
+
+        # 标记行只作锚点，正文一次性注入。倒序插图，避免前面的插图改变后面锚点的位置。
+        anchor_lines = [
+            line.strip() for line in (self.body or "").splitlines()
+            if not INLINE_MARKER_RE.fullmatch(line.strip())
+        ]
+        anchor_lines = [line for line in anchor_lines if line]
+        paragraphs = "".join(
+            f"<p><strong>{html_lib.escape(t)}</strong></p>" if t.startswith("## ")
+            else f"<p>{html_lib.escape(t)}</p>"
+            for t in anchor_lines
+        )
+        frame = None
+        for f in page.frames:
+            try:
+                if await f.locator(".news-editor-pc").count():
+                    frame = f
+                    break
+            except Exception:
+                pass
+        if not frame:
+            raise RuntimeError("未找到百家号正文 iframe，无法按锚点插图")
+        ed = frame.locator(".news-editor-pc")
+        await ed.evaluate("""(el, html) => {
+            el.focus();
+            el.innerHTML = html;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        }""", paragraphs)
+        await page.wait_for_timeout(800)
+
+        # 锚点取插图标记前的最后一段：它是完整的一段，不会把长段落截断。
+        # 按原始顺序取每个标记前最近的非空文本行。
+        anchors: list[str] = []
+        seen: list[str] = []
+        for line in (self.body or "").splitlines():
+            if INLINE_MARKER_RE.fullmatch(line.strip()):
+                anchors.append(next((p for p in reversed(seen) if p), ""))
+            elif line.strip():
+                seen.append(line.strip())
+
+        for marker_no in sorted(markers, reverse=True):
+            anchor = anchors[marker_no - 1] if marker_no - 1 < len(anchors) else ""
+            if not anchor:
+                raise RuntimeError(f"百家号插图 {marker_no} 找不到锚点段落")
+            located = await frame.evaluate(
+                """(text) => {
+                    const ed = document.querySelector('.news-editor-pc');
+                    if (!ed) return false;
+                    const ps = [...ed.querySelectorAll('p')];
+                    const p = ps.find(x => (x.innerText || '').trim() === text);
+                    if (!p) return false;
+                    const range = document.createRange();
+                    range.selectNodeContents(p);
+                    range.collapse(false);
+                    const sel = window.getSelection();
+                    sel.removeAllRanges();
+                    sel.addRange(range);
+                    p.scrollIntoView({block: 'center'});
+                    return true;
+                }""",
+                anchor,
+            )
+            if not located:
+                raise RuntimeError(f"百家号插图 {marker_no} 锚点段落未写入正文: {anchor[:30]}")
+
+            before = await editor.locator("img").count()
+            await self._insert_one_inline_image(page, paths[marker_no - 1])
+            for _ in range(20):
+                await page.wait_for_timeout(500)
+                if await editor.locator("img").count() > before:
+                    break
+            after = await editor.locator("img").count()
+            if after <= before:
+                raise RuntimeError(f"百家号插图 {marker_no} 未进入正文（img {before}→{after}）")
+            baijiahao_logger.info(f"百家号插图 {marker_no} 已插入到「{anchor[:18]}」段后")
+
+        if INLINE_MARKER_RE.search((await ed.inner_text()) or ""):
+            raise RuntimeError("百家号正文插图标记未被替换")
+        # 图片之间必须夹着正文；两张图紧贴说明锚点失效，不能带病保存。
+        structure = await ed.evaluate(
+            """() => {
+                const ed = document.querySelector('.news-editor-pc');
+                const nodes = [...ed.querySelectorAll('p')];
+                return nodes.map(p => ({
+                    text: (p.innerText || '').trim(),
+                    imgs: p.querySelectorAll('img').length,
+                }));
+            }"""
+        )
+        img_positions = [i for i, n in enumerate(structure) if n["imgs"]]
+        for a, b in zip(img_positions, img_positions[1:]):
+            if not any(structure[i]["text"] for i in range(a + 1, b)):
+                raise RuntimeError("百家号内文图之间没有正文段落，疑似仍堆在文末")
+
+    async def _insert_one_inline_image(self, page: Page, image: Path) -> None:
+        """在当前正文选区位置插一张图（UEditor 图片弹窗）。"""
+        btn = page.locator(
+            ".edui-for-insertimage .edui-button-body, .edui-for-insertimage"
+        ).first
+        if not await btn.count():
+            btn = page.locator('[class*="insertimage"]').first
+        await btn.click(force=True, timeout=8000)
+        await page.wait_for_timeout(1500)
+        file_input = page.locator('input[type="file"][accept*="image"]').last
+        if not await file_input.count():
+            file_input = page.locator('input[type="file"]').last
+        await file_input.set_input_files(str(image))
+        for _ in range(30):
+            await page.wait_for_timeout(600)
+            try:
+                text = await page.locator(".cheetah-modal-body").last.inner_text()
+            except Exception:
+                continue
+            if "上传成功" in (text or ""):
+                break
+        if not await self._confirm_image_modal(page):
+            raise RuntimeError("图片弹窗「确认」按钮点击失败，内文图未进入正文")
+
+    async def _insert_inline_images_at_end(self, page: Page) -> None:
+        """兼容旧链路：把配图批量插到正文末尾。"""
         paths = [Path(p) for p in self.inline_image_paths if Path(p).is_file()]
         if not paths:
             return
@@ -2078,6 +2290,17 @@ class BaiJiaHaoArticle(object):
         return False
 
     async def _open_article_page(self, page: Page) -> None:
+        if self.patch_existing_draft:
+            url = self.existing_draft_url
+            baijiahao_logger.info(f"正在打开百家号既有草稿修改页: {url}")
+            await page.goto(url, timeout=60000, wait_until="domcontentloaded")
+            await _dismiss_overlays(page)
+            for _ in range(48):
+                if await self._is_article_page_ready(page):
+                    return
+                await page.wait_for_timeout(500)
+                await _dismiss_overlays(page)
+            raise RuntimeError("百家号既有草稿修改页未能就绪，停止修补")
         opened = False
         for url in BAIJIAHAO_ARTICLE_URLS:
             try:
@@ -2134,8 +2357,13 @@ class BaiJiaHaoArticle(object):
 
         await self.fill_title(page)
         await page.wait_for_timeout(500)
-        await self.fill_body(page)
-        await self._insert_inline_images(page)
+        if INLINE_MARKER_RE.search(self.body or ""):
+            # 带标记时由 _fill_body_with_inline_images 注入正文并逐张插图；
+            # 不要再走 fill_body，否则标记会被剥掉、配图又堆到文末。
+            await self._insert_inline_images(page)
+        else:
+            await self.fill_body(page)
+            await self._insert_inline_images(page)
         await self.handle_cover(page)
         await self.apply_ai_declaration(page)
         await _dismiss_overlays(page)

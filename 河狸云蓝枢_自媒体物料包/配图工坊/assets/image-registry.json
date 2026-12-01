@@ -32,5 +32,90 @@
       "layout": "path",
       "theme": "影子期要有退出条件"
     }
+  },
+  "算不清这笔账就先别上模型": {
+    "01_16x9_算不清这笔账就先别上模型.png": {
+      "hash": "d546691a5c5b331e",
+      "layout": "hero",
+      "theme": ""
+    },
+    "02_16x9_算不清这笔账就先别上模型.png": {
+      "hash": "28e76156de9c9b41",
+      "layout": "matrix",
+      "theme": ""
+    },
+    "03_16x9_算不清这笔账就先别上模型.png": {
+      "hash": "13943d2a54930fc3",
+      "layout": "question",
+      "theme": ""
+    }
+  },
+  "别让AI替你做判断": {
+    "01_16x9_别让AI替你做判断.png": {
+      "hash": "4f6b891dc5cc146c",
+      "layout": "question",
+      "theme": ""
+    },
+    "02_16x9_别让AI替你做判断.png": {
+      "hash": "75493042112fef95",
+      "layout": "hero",
+      "theme": ""
+    },
+    "03_16x9_别让AI替你做判断.png": {
+      "hash": "cb5959af05fb8e69",
+      "layout": "matrix",
+      "theme": ""
+    }
+  },
+  "缺口台账": {
+    "01_16x9_缺口台账.png": {
+      "hash": "175d89f328bfe545",
+      "layout": "question",
+      "theme": ""
+    },
+    "02_16x9_缺口台账.png": {
+      "hash": "ed143aa34d38aeaf",
+      "layout": "matrix",
+      "theme": ""
+    },
+    "03_16x9_缺口台账.png": {
+      "hash": "e00dc578d11866ba",
+      "layout": "hero",
+      "theme": ""
+    }
+  },
+  "只读不是保守合并版": {
+    "01_16x9_只读不是保守合并版.png": {
+      "hash": "9448a1f72c6de7e5",
+      "layout": "question",
+      "theme": ""
+    },
+    "02_16x9_只读不是保守合并版.png": {
+      "hash": "6c3f5074404c299d",
+      "layout": "hero",
+      "theme": ""
+    },
+    "03_16x9_只读不是保守合并版.png": {
+      "hash": "6e544d9ca8175939",
+      "layout": "matrix",
+      "theme": ""
+    }
+  },
+  "只给问题修路": {
+    "01_16x9_只给问题修路.png": {
+      "hash": "71e95a0c3c2146c8",
+      "layout": "hero",
+      "theme": ""
+    },
+    "02_16x9_只给问题修路.png": {
+      "hash": "ad2b76ac7ab322cf",
+      "layout": "matrix",
+      "theme": ""
+    },
+    "03_16x9_只给问题修路.png": {
+      "hash": "db14c6378e28aec5",
+      "layout": "question",
+      "theme": ""
+    }
   }
 }

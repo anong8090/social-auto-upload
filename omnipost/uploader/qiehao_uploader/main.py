@@ -301,10 +301,14 @@ class QiehaoPost(object):
 
         dialog = page.locator(".omui-dialog-wrapper.open").first
         # 等弹窗真正出现（第二次插图时 DOM 重建可能慢于固定等待）
-        for _ in range(10):
+        for _ in range(15):
             if await dialog.count():
                 break
             await page.wait_for_timeout(500)
+        if not await dialog.count():
+            qiehao_logger.warning(f"企鹅号图片弹窗未出现（img {before}→?）")
+            return False
+
         tab = dialog.locator(".omui-tab__label:has-text('本地上传')").first
         if await tab.count():
             await tab.click(force=True)
@@ -313,27 +317,40 @@ class QiehaoPost(object):
         if not await file_input.count():
             qiehao_logger.warning(
                 f"企鹅号图片弹窗未找到文件输入框（img {before}→?），弹窗摘要: "
-                f"{(await dialog.inner_text())[:100] if await dialog.count() else '无弹窗'}"
+                f"{(await dialog.inner_text())[:150] if await dialog.count() else '无弹窗'}"
             )
             return False
         await file_input.set_input_files(image_path)
+
         # 等图片真正上传完成：确认按钮从 disabled 变为可用才算上传成功。
-        # 旧代码固定等 4 秒后 force 点击禁用按钮，图片从未插入编辑器。
-        confirm = dialog.locator("button:has-text('确认')").first
-        if not await confirm.count():
+        # 增强确认按钮定位：企鹅号弹窗确认按钮可能文本包含空格/换行，或 class 变化
+        confirm = None
+        for _ in range(40):
+            await page.wait_for_timeout(500)
+            # 尝试多种选择器定位确认按钮
+            candidates = [
+                dialog.locator("button.omui-btn-primary:has-text('确认')").first,
+                dialog.locator("button:has-text('确认')").first,
+                dialog.locator(".omui-dialog-footer button.omui-btn-primary").first,
+                dialog.locator('button[data-type="confirm"]').first,
+                dialog.locator('button.omui-btn-primary').first,
+            ]
+            for c in candidates:
+                try:
+                    if await c.count() and not await c.is_disabled():
+                        confirm = c
+                        break
+                except Exception:
+                    continue
+            if confirm:
+                break
+        if not confirm:
             qiehao_logger.warning(
-                f"企鹅号图片上传后未找到「确认」按钮，弹窗摘要: "
-                f"{(await dialog.inner_text())[:120] if await dialog.count() else '无弹窗'}"
+                f"企鹅号图片上传后「确认」按钮始终不可用或未找到: {image_path}，"
+                f"弹窗摘要: {(await dialog.inner_text())[:200] if await dialog.count() else '无弹窗'}"
             )
             return False
-        for _ in range(30):
-            if await confirm.count() and not await confirm.is_disabled():
-                break
-            await page.wait_for_timeout(1000)
-        else:
-            qiehao_logger.warning(f"企鹅号图片上传后「确认」按钮始终不可用: {image_path}")
-            return False
-        await confirm.click()
+        await confirm.click(force=True)
         await page.wait_for_timeout(2500)
 
         after = await editor.locator("img").count() if await editor.count() else 0
@@ -377,46 +394,76 @@ class QiehaoPost(object):
         if await cover_img.count():
             old_src = (await cover_img.get_attribute("src")) or ""
 
+        # 发文页恢复上篇草稿时，封面按钮会先处于 `is--loading`，此时点击无效；
+        # 必须等加载态消失再点，否则弹层根本不会打开。
+        for _ in range(30):
+            loading = page.locator('button[class*="addCoverBtn"].is--loading').first
+            if not await loading.count():
+                break
+            await page.wait_for_timeout(500)
+        # 已有封面时，「更换」藏在 figure 的 hover 层里；不 hover 直接 click
+        # 不会触发打开弹层（实测 force click 后弹层为 0）。
         change = page.locator(
             '.cover-container .omui-thumb__action span:has-text("更换"), '
-            'button[class*="addCoverBtn"], [class*="addCoverBtn"]'
+            'button[class*="addCoverBtn"]:not(.is--loading), [class*="addCoverBtn"]:not(.is--loading)'
         ).first
         if not await change.count():
-            qiehao_logger.warning("未找到企鹅号封面添加/更换按钮")
+            qiehao_logger.warning("未找到企鹅号封面添加/更换按钮（仍在 loading）")
             return False
         try:
             await change.scroll_into_view_if_needed(timeout=8000)
         except Exception:
             pass
-        await change.click(force=True)
-        await page.wait_for_timeout(2000)
-
-        tab = page.locator(".omui-dialog .omui-tab__label:has-text('本地上传')").first
+        figure = page.locator(".cover-container .omui-thumb__figure").first
+        # 填完正文/插图后残留弹层可能让第一次点击落空；hover 后重试点击并轮询弹层。
+        dialog = page.locator(".omui-dialog-wrapper.open").first
+        for attempt in range(3):
+            if await figure.count():
+                await figure.hover(force=True)
+                await page.wait_for_timeout(400)
+            await change.click(force=True)
+            for _ in range(10):
+                await page.wait_for_timeout(400)
+                if await dialog.count():
+                    break
+            if await dialog.count():
+                break
+        if not await dialog.count():
+            qiehao_logger.warning("企鹅号封面弹层未打开（已 hover 重试 3 次）")
+            return False
+        tab = dialog.locator(".omui-tab__label:has-text('本地上传')").first
         if not await tab.count():
-            qiehao_logger.warning("企鹅号封面弹层未出现「本地上传」")
+            qiehao_logger.warning(
+                f"企鹅号封面弹层未出现「本地上传」，弹层摘要: {(await dialog.inner_text())[:200]}"
+            )
             return False
         await tab.click(force=True)
         await page.wait_for_timeout(1800)
 
-        file_input = page.locator(
-            '.omui-dialog input[type="file"][accept*="image"]'
-        ).first
+        file_input = dialog.locator('input[type="file"][accept*="image"]').first
         if not await file_input.count():
             qiehao_logger.warning("企鹅号封面上传控件未出现")
             return False
         await file_input.set_input_files(cover_path)
-        await page.wait_for_timeout(4500)
-
-        confirm = page.locator(".omui-dialog button:has-text('确认')").first
+        # 上传完成后缩略图先出现，正式封面 src 可能晚几秒才替换；
+        # 必须等到确认按钮可用，避免固定等待太短把成功当失败。
+        confirm = dialog.locator("button:has-text('确认')").first
+        for _ in range(40):
+            await page.wait_for_timeout(500)
+            if await confirm.count() and not await confirm.is_disabled():
+                break
         if not await confirm.count():
             qiehao_logger.warning("企鹅号封面上传后未出现「确认」按钮")
             return False
         await confirm.click(force=True)
-        await page.wait_for_timeout(3500)
 
         new_src = ""
-        if await cover_img.count():
-            new_src = (await cover_img.get_attribute("src")) or ""
+        for _ in range(20):
+            await page.wait_for_timeout(500)
+            if await cover_img.count():
+                new_src = (await cover_img.get_attribute("src")) or ""
+            if new_src and new_src != old_src:
+                break
         if not new_src or new_src == old_src:
             qiehao_logger.warning("企鹅号封面上传后 src 未变化，不能确认封面已生效")
             return False

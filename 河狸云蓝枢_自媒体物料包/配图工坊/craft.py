@@ -102,7 +102,12 @@ class Board:
 
     def text(self, xy, content, size, color, weight="semibold", anchor=None, max_width=None):
         content = str(content)
-        if size < 32 or (size < 40 and not re.fullmatch(r"\d{1,2}", content)):
+        # 手机阅读下限：说明文字一律 64px+（缩到 375px 宽约 12.5px）。
+        # 序号圆标里的 1~2 位数字例外，保留小号；标题本来就 ≥64，不参与。
+        is_seq = bool(re.fullmatch(r"\d{1,2}", content))
+        if not is_seq and size < 64:
+            size = 64
+        if size < 32 or (size < 40 and not is_seq):
             raise SystemExit(f"说明文字不小于 40px：{content} {size}px")
         if max_width is not None:
             box = self.draw.textbbox((0, 0), content, font=font(size, weight))

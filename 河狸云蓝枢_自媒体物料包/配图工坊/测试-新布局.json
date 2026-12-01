@@ -1,0 +1,64 @@
+{
+  "line": "personal",
+  "out": "/Users/anong/Developer/market_for_team/河狸云蓝枢_自媒体物料包/配图工坊/预览归档",
+  "images": [
+    {
+      "file": "test_hero.png",
+      "size": "16x9",
+      "layout": "hero",
+      "hero": {
+        "tag": "人工门不是能力补丁",
+        "title": "门是默认动作",
+        "line": "证据不完整时默认让人看"
+      },
+      "points": [
+        "能给结果，不等于能被验证",
+        "能验证，不等于错了能收回",
+        "可撤回放异常，撤不回门留着"
+      ]
+    },
+    {
+      "file": "test_matrix.png",
+      "size": "16x9",
+      "layout": "matrix",
+      "cells": [
+        {
+          "label": "本体缺口",
+          "title": "对象没定义",
+          "line": "毛利没有统一公式"
+        },
+        {
+          "label": "数据缺口",
+          "title": "字段取不到",
+          "line": "模型再强也没用"
+        },
+        {
+          "label": "权限缺口",
+          "title": "看不到数据",
+          "line": "不是模型的问题"
+        },
+        {
+          "label": "规则缺口",
+          "title": "没写成代码",
+          "line": "别让模型凭感觉"
+        }
+      ]
+    },
+    {
+      "file": "test_question.png",
+      "size": "16x9",
+      "layout": "question",
+      "question": "这次回答，有没有丢掉用户的条件？",
+      "answers": [
+        {
+          "title": "数字能不能回到来源",
+          "line": "对不上就标未核实，不要补个零"
+        },
+        {
+          "title": "规则是结构还是补丁",
+          "line": "临时止血要登记、限额、到期"
+        }
+      ]
+    }
+  ]
+}

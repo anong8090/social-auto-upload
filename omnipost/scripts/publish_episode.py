@@ -317,9 +317,9 @@ def load_assets(episode: str, material_root: Path, explicit_dir: Optional[Path])
             gallery = [cover]
 
     inline_count = len(inline or [])
-    # 知乎、企鹅号、大鱼号、搜狐号上传器已支持按标记把图片精确插到母本指定位置；
-    # 其余平台仍沿用原正文（图片追加到末尾），避免把位置标记发到线上。
-    inline_marker_platforms = (8, 9, 14, 15)
+    # 百家号、搜狐号、知乎、企鹅号、大鱼号上传器已支持按标记把图片精确插到母本
+    # 指定位置；其余平台仍沿用原正文（图片追加到末尾），避免把位置标记发到线上。
+    inline_marker_platforms = (5, 8, 9, 14, 15)
     # 专属母本只对部分平台存在；支持精确插图的平台即使回退到通用母本，
     # 也必须保留 [[插图N]]，否则上传器会静默写出 0 张内文图的草稿。
     long_body_with_markers = _body_with_inline_markers(long_raw, inline_count)
@@ -364,6 +364,7 @@ def _dispatch(platform_type: int, assets: Dict[str, Any], title: str, body: str,
               account_list: List[str], *, dry_run: bool, is_draft: bool, tieba_kw: str = "",
               patch_existing_dayu_draft: bool = False,
               patch_existing_sohu_draft: bool = False,
+              patch_existing_baijiahao_draft: bool = False,
               toutiao_prepare_only: bool = False) -> None:
     """调用对应平台的 post_article_*。导入放在函数内，避免 CLI 启动即加载全部浏览器依赖。"""
     from myUtils.postVideo import (
@@ -393,9 +394,20 @@ def _dispatch(platform_type: int, assets: Dict[str, Any], title: str, body: str,
     )
 
     if platform_type == 5:
+        existing_baijiahao_url = ""
+        if patch_existing_baijiahao_draft:
+            from uploader.baijiahao_uploader.main import find_draft_edit_url
+            existing_baijiahao_url = find_draft_edit_url(account_list, title)
+            if not existing_baijiahao_url:
+                raise RuntimeError(
+                    f"百家号草稿箱未命中标题「{title}」，不得新建同题草稿"
+                )
         return post_article_baijiahao(
             title, body, tags, account_list, ai_generated=True,
-            inline_image_paths=inline, is_draft=is_draft, **common,
+            inline_image_paths=inline, is_draft=is_draft,
+            existing_draft_url=existing_baijiahao_url,
+            patch_existing_draft=patch_existing_baijiahao_draft,
+            **common,
         )
     elif platform_type == 7:
         # 默认 prepare_only=True：可见窗口代填，不发 save=0、不点发布。
@@ -763,6 +775,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="贴吧吧名。省略时发「建筑」和「土木工程」；多个吧用逗号分隔，写了就只发这些吧",
     )
     parser.add_argument(
+        "--patch-existing-baijiahao-draft", action="store_true",
+        help="修补百家号本篇既有草稿：按母本锚点重排内文图并保存，不新建重复草稿",
+    )
+    parser.add_argument(
         "--patch-existing-dayu-draft", action="store_true",
         help="修补大鱼号本篇既有草稿：打开草稿编辑页补齐内文图/封面并保存，不新建重复草稿",
     )
@@ -1105,6 +1121,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     dry_run=args.dry_run,
                     is_draft=True if use_prepare else draft_only,
                     tieba_kw=tieba_kw,
+                    patch_existing_baijiahao_draft=args.patch_existing_baijiahao_draft,
                     patch_existing_dayu_draft=args.patch_existing_dayu_draft,
                     patch_existing_sohu_draft=args.patch_existing_sohu_draft,
                     toutiao_prepare_only=use_prepare,

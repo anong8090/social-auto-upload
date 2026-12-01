@@ -126,6 +126,22 @@ def check_content(day_dir: Path, min_chars: int, platforms: list[int]) -> dict:
     elif len(images) > 1:
         warnings.append("没有 配图位置.json，多张配图将批量插入，可能堆在文末")
 
+    # 论点级查重：标题和段落字面不同，但判断骨架撞车也要拦。
+    try:
+        from scripts.check_argument_overlap import analyze_all
+
+        for pair in analyze_all():
+            if day_dir.name not in pair["a"] and day_dir.name not in pair["b"]:
+                continue
+            other = pair["b_title"] if day_dir.name in pair["a"] else pair["a_title"]
+            for overlap in pair["overlaps"]:
+                errors.append(
+                    f"论点骨架与《{other}》重复（{overlap['cluster']}）："
+                    f"共同命中 {'/'.join(overlap['shared'])}，请合并或换判断"
+                )
+    except Exception as exc:
+        warnings.append(f"论点级查重未执行：{exc}")
+
     return {
         "dir": str(day_dir),
         "title": title,
