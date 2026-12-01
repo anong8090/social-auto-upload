@@ -1,0 +1,43 @@
+{
+  "line": "personal",
+  "out": "长文-AI协作开发看过程及时纠偏",
+  "images": [
+    {
+      "file": "01_16x9_别让AI盲跑.png",
+      "size": "16x9",
+      "layout": "cards",
+      "kicker": "AI 协作开发",
+      "title": "看过程，及时纠偏",
+      "cards": [
+        {"label": "看过程", "color": "blue", "lines": ["禁止盲跑"]},
+        {"label": "及时纠偏", "color": "teal", "lines": ["不一致立即确认"]},
+        {"label": "不凑数", "color": "orange", "lines": ["打补丁就废"]}
+      ],
+      "footer": "一条能跑不等于正确"
+    },
+    {
+      "file": "02_16x9_盲跑与看过程.png",
+      "size": "16x9",
+      "layout": "split",
+      "kicker": "AI 盲跑 vs 人看过程",
+      "title": "盲跑和看过程的区别",
+      "left": {"title": "直接交给 AI", "lines": ["哪里快往哪走", "数据有矛盾造规则", "能跑就算完成"]},
+      "center": {"lines": ["停下", "先问清"]},
+      "right": {"title": "人看过程", "lines": ["边界先讲清楚", "7 个信号即叫停", "真实环境验证"]},
+      "footer": "约束越清楚、输出越可靠"
+    },
+    {
+      "file": "03_16x9_六条红线.png",
+      "size": "16x9",
+      "layout": "rows",
+      "kicker": "团队 AI 编程红线",
+      "title": "先落三条最硬的边界",
+      "rows": [
+        {"label": "1", "color": "blue", "text": "过程必须可见，禁止盲跑"},
+        {"label": "2", "color": "teal", "text": "禁止为当前数据打补丁"},
+        {"label": "3", "color": "orange", "text": "业务表与平台参数绝不改"}
+      ],
+      "footer": "方案必须具备泛化能力"
+    }
+  ]
+}

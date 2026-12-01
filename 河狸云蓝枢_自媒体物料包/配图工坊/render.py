@@ -50,7 +50,8 @@ ASSETS = HERE / "assets"
 REGISTRY_PATH = ASSETS / "image-registry.json"
 
 # 个人 IP 可用布局池（cover 仅主线）
-PERSONAL_LAYOUTS = ["cards", "split", "rows", "statement", "compare", "path"]
+PERSONAL_LAYOUTS = ["cards", "split", "rows", "statement", "compare", "path",
+                    "hero", "matrix", "question"]
 # 每期固定色序，避免撞色
 EPISODE_COLOR_SEQ = ["navy", "blue", "teal", "orange"]
 
@@ -75,6 +76,13 @@ def collect_text(spec: dict, image: dict) -> str:
         block = image.get(side) or {}
         chunks.append(block.get("title", ""))
         chunks.extend(block.get("lines") or [])
+    hero = image.get("hero") or {}
+    chunks.extend((hero.get("tag", ""), hero.get("title", ""), hero.get("line", "")))
+    for cell in image.get("cells") or []:
+        chunks.extend((cell.get("label", ""), cell.get("title", ""), cell.get("line", "")))
+    chunks.append(image.get("question", ""))
+    for answer in image.get("answers") or []:
+        chunks.extend((answer.get("title", ""), answer.get("line", "")))
     return "\n".join(str(item) for item in chunks if item)
 
 
@@ -275,6 +283,61 @@ def draw_path(board: Board, image: dict):
         board.footer(image["footer"])
 
 
+def draw_hero(board: Board, image: dict):
+    """左侧大字主张 + 右侧纵向清单：不用统一页眉页脚，视觉骨架区别于卡片模板。"""
+    if board.size != "16x9":
+        raise SystemExit("hero 布局只用于 16x9")
+    hero = image["hero"]
+    points = image.get("points") or []
+    if not 2 <= len(points) <= 3:
+        raise SystemExit("hero 布局放 2 或 3 条要点")
+    board.panel((0, 0, 900, board.h), NAVY)
+    board.text((80, 120), hero.get("tag", ""), 48, ORANGE, max_width=760)
+    board.text((80, 300), hero["title"], 116, WHITE, max_width=760)
+    if hero.get("line"):
+        board.text((80, 640), hero["line"], 64, WHITE, max_width=760)
+    y = 140
+    for index, point in enumerate(points, 1):
+        board.text((980, y), f"{index:02d}", 44, ORANGE)
+        board.text((980, y + 70), point, 64, INK, max_width=860)
+        y += 270
+
+
+def draw_matrix(board: Board, image: dict):
+    """2x2 四宫格：第一格即标题，不再有统一页眉与底部金句条。"""
+    if board.size != "16x9":
+        raise SystemExit("matrix 布局只用于 16x9")
+    cells = image.get("cells") or []
+    if len(cells) != 4:
+        raise SystemExit("matrix 布局必须 4 格")
+    colors = ("blue", "teal", "orange", "navy")
+    positions = ((80, 100, 900, 500), (940, 100, 1840, 500),
+                 (80, 560, 900, 960), (940, 560, 1840, 960))
+    for (x1, y1, x2, y2), cell, color in zip(positions, cells, colors):
+        fill = color_of(cell.get("color", color))
+        board.panel((x1, y1, x2, y2), fill, radius=30)
+        board.text((x1 + 40, y1 + 34), cell.get("label", ""), 42, WHITE, max_width=x2 - x1 - 80)
+        board.text((x1 + 40, y1 + 130), cell["title"], 72, WHITE, max_width=x2 - x1 - 80)
+        if cell.get("line"):
+            board.text((x1 + 40, y1 + 250), cell["line"], 50, WHITE, max_width=x2 - x1 - 80)
+
+
+def draw_question(board: Board, image: dict):
+    """大问句 + 竖向色带分隔的两段回答：不用页脚。"""
+    if board.size != "16x9":
+        raise SystemExit("question 布局只用于 16x9")
+    board.text((80, 100), image["question"], 96, NAVY, max_width=1760)
+    board.panel((80, 300, 112, 900), ORANGE, radius=12)
+    answers = image.get("answers") or []
+    if len(answers) != 2:
+        raise SystemExit("question 布局必须 2 段回答")
+    y = 340
+    for answer in answers:
+        board.text((180, y), answer["title"], 68, INK, max_width=1600)
+        board.text((180, y + 110), answer["line"], 52, SLATE, max_width=1600)
+        y += 330
+
+
 LAYOUTS = {
     "cards": draw_cards,
     "split": draw_split,
@@ -283,6 +346,9 @@ LAYOUTS = {
     "statement": draw_statement,
     "compare": draw_compare,
     "path": draw_path,
+    "hero": draw_hero,
+    "matrix": draw_matrix,
+    "question": draw_question,
 }
 
 
