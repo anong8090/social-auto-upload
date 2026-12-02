@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import random
+import re
 import sqlite3
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence
@@ -60,8 +61,21 @@ COVER_REQUIRED_PLATFORMS = (5, 7, 8, 9, 13, 14, 15)
 # compliance_check.py / violation_feedback.py 一律从此处引用，禁止各自复制一份。
 STATIC_BANNED_WORDS: tuple[str, ...] = (
     "15天免费试点", "免费试跑", "免费领", "私信领资料", "加微信", "扫码体验", "点击链接",
-    "www.ricent.com", "国家级", "第一", "唯一", "100%零失误", "全网最强", "二维码",
+    "www.ricent.com", "国家级", "唯一", "100%零失误", "全网最强", "二维码",
 )
+
+# 「第一」是序数词（第一天/第一步/第一笔），不能直接按子串拦截；
+# 只有绝对化宣传语境才算违规。集中在此，所有检查点共用，避免误伤正常文案。
+_ABSOLUTE_FIRST_PATTERN = re.compile(
+    r"(?:行业|全网|全国|全球|国内|市场|领域|销量|口碑|品牌)第一"
+    r"|第一(?:品牌|名|的选择|梯队|品牌之一)"
+)
+
+
+def absolute_first_hits(text: str) -> list[str]:
+    """返回文本里绝对化宣传用法的「第一」，序数词不命中。"""
+    return _ABSOLUTE_FIRST_PATTERN.findall(text or "")
+
 
 # 允许从 verified 平台判词里提取、并考虑升级为拦截词的「词法候选」。
 # 平台判词整句（如「内容因违规被下架」）不在其中，绝不会被当成正文违禁词。

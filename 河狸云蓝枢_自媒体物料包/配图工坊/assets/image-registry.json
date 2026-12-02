@@ -73,20 +73,25 @@
     }
   },
   "缺口台账": {
+    "00_封面_2.35x1_缺口台账.png": {
+      "hash": "f55f3a3d896072e4",
+      "layout": "article_cover",
+      "theme": "先建缺口台账"
+    },
     "01_16x9_缺口台账.png": {
-      "hash": "175d89f328bfe545",
-      "layout": "question",
-      "theme": ""
+      "hash": "f2bbccd5134178cf",
+      "layout": "compare",
+      "theme": "更贵的是顺滑的错"
     },
     "02_16x9_缺口台账.png": {
-      "hash": "ed143aa34d38aeaf",
-      "layout": "matrix",
-      "theme": ""
+      "hash": "625e4b7db8a7ddfa",
+      "layout": "split",
+      "theme": "先归因到层，再决定改哪里"
     },
     "03_16x9_缺口台账.png": {
-      "hash": "e00dc578d11866ba",
-      "layout": "hero",
-      "theme": ""
+      "hash": "2caf3ee914c99997",
+      "layout": "path",
+      "theme": "让缺口走完一条路"
     }
   },
   "只读不是保守合并版": {

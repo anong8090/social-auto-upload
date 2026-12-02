@@ -2587,13 +2587,15 @@ def delete_knowledge_base(kb_id):
 _FORBIDDEN_WORDS = [
     "15天免费试点", "免费试跑", "免费领", "私信领资料", "加微信",
     "扫码体验", "点击链接", "www.ricent.com",
-    "国家级", "第一", "唯一", "100%零失误", "全网最强",
+    "国家级", "唯一", "100%零失误", "全网最强",
 ]
 
 
 def _compliance_check(text: str) -> dict:
     """检查文本是否包含违规词，返回 {passed: bool, hits: [words]}。"""
     hits = [w for w in _FORBIDDEN_WORDS if w in text]
+    # 「第一」只在绝对化宣传语境拦截；「第一天/第一步」等序数词放行。
+    hits.extend(preflight.absolute_first_hits(text))
     return {"passed": len(hits) == 0, "hits": hits}
 
 

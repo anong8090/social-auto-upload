@@ -248,6 +248,9 @@ def compliance_check(
     # 3) 零容忍违规词（通用高危 + 平台专用）
     text = f"{title}\n{body}"
     banned_hits = [w for w in BANNED_WORDS if w in text]
+    # 「第一」只在绝对化宣传语境拦截（如「行业第一」「第一品牌」）；
+    # 「第一天 / 第一步 / 第一笔」是序数词，放行。
+    banned_hits.extend(preflight.absolute_first_hits(text))
     if banned_hits:
         matched_banned = banned_hits
         problems.append(f"命中违规词: {', '.join(banned_hits)}")
