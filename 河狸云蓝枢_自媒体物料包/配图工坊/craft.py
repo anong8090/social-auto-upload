@@ -111,8 +111,12 @@ def reject_copy(text: str, line: str) -> None:
         raise SystemExit(f"个人 IP 配图不能出现品牌专名：{text}")
 
 
-def backdrop(width: int, height: int, seed: int = 7) -> Image.Image:
-    """竖向渐变 + 两团柔和光斑 + 极细噪点，制造纸张质感。"""
+def backdrop(width: int, height: int, seed: int = 7, tone: int = 0) -> Image.Image:
+    """竖向渐变 + 两团柔和光斑 + 极细噪点，制造纸张质感。
+
+    tone 让不同期、不同图的底色有轻微差异；seed 同时扰动光斑位置，
+    避免整批配图看起来是同一张底图换字。
+    """
     rng = random.Random(seed)
     grad = Image.new("RGB", (1, height))
     gd = ImageDraw.Draw(grad)
@@ -122,9 +126,17 @@ def backdrop(width: int, height: int, seed: int = 7) -> Image.Image:
             int(PAPER_TOP[i] + (PAPER_BOTTOM[i] - PAPER_TOP[i]) * t) for i in range(3)))
     base = grad.resize((width, height), Image.Resampling.BILINEAR)
 
+    palettes = (
+        ((180, 214, 255), (214, 244, 236)),
+        ((190, 221, 255), (206, 238, 246)),
+        ((176, 210, 250), (222, 242, 230)),
+    )
+    warm, cool = palettes[tone % len(palettes)]
+    dx = rng.uniform(-0.06, 0.06)
+    dy = rng.uniform(-0.05, 0.05)
     for color, fx, fy, fr, alpha in (
-        ((180, 214, 255), 0.12, 0.14, 0.34, 46),
-        ((214, 244, 236), 0.90, 0.89, 0.37, 40),
+        (warm, 0.12 + dx, 0.14 + dy, 0.34, 46),
+        (cool, 0.90 - dx, 0.89 - dy, 0.37, 40),
     ):
         cx, cy = int(width * fx), int(height * fy)
         r = int(max(width, height) * fr)
@@ -140,7 +152,7 @@ def backdrop(width: int, height: int, seed: int = 7) -> Image.Image:
     return Image.blend(base, grain, 0.035)
 
 
-def cover_backdrop(width: int, height: int, seed: int = 7) -> Image.Image:
+def cover_backdrop(width: int, height: int, seed: int = 7, tone: int = 0) -> Image.Image:
     """公众号封面底：深色渐变 + 边缘柔光 + 细噪点，中心留干净区域放标题。"""
     rng = random.Random(seed)
     top, bottom = (17, 28, 54), (8, 13, 28)
@@ -152,9 +164,17 @@ def cover_backdrop(width: int, height: int, seed: int = 7) -> Image.Image:
             int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
     base = grad.resize((width, height), Image.Resampling.BILINEAR)
 
+    tints = (
+        ((37, 84, 216), (16, 118, 110)),
+        ((31, 92, 214), (18, 126, 118)),
+        ((44, 76, 206), (22, 112, 104)),
+    )
+    blue, teal = tints[tone % len(tints)]
+    dx = rng.uniform(-0.05, 0.05)
+    dy = rng.uniform(-0.04, 0.04)
     for color, fx, fy, fr, alpha in (
-        ((37, 84, 216), 0.86, 0.18, 0.30, 58),
-        ((16, 118, 110), 0.10, 0.88, 0.26, 44),
+        (blue, 0.86 + dx, 0.18 + dy, 0.30, 58),
+        (teal, 0.10 - dx, 0.88 - dy, 0.26, 44),
     ):
         cx, cy = int(width * fx), int(height * fy)
         r = int(max(width, height) * fr)
@@ -171,16 +191,29 @@ def cover_backdrop(width: int, height: int, seed: int = 7) -> Image.Image:
 
 
 class Board:
-    def __init__(self, size: str, seed: int = 7):
+    def __init__(self, size: str, seed: int = 7, tone: int = 0):
         if size not in SIZES:
             raise SystemExit(f"只支持 16x9 / 3x4 / cover，收到 {size}")
         self.size = size
         self.w, self.h = SIZES[size]
         if size == "cover":
-            self.image = cover_backdrop(self.w, self.h, seed)
+            self.image = cover_backdrop(self.w, self.h, seed, tone)
         else:
-            self.image = backdrop(self.w, self.h, seed)
+            self.image = backdrop(self.w, self.h, seed, tone)
         self.draw = ImageDraw.Draw(self.image)
+        self._text_boxes: list[tuple[tuple[int, int, int, int], str, int]] = []
+
+    def text_width(self, content: str, size: int, weight: str = "semibold") -> float:
+        f = font(size, weight)
+        lines = str(content).split("\n") or [""]
+        return max(self.draw.textlength(line, font=f) for line in lines)
+
+    def fit_size(self, content: str, size: int, max_width: int,
+                 weight: str = "semibold", minimum: int = 56) -> int:
+        """标题过长时先降一档字号，避免直接报错；仍放不下再由 text() 拦截。"""
+        while size > minimum and self.text_width(content, size, weight) > max_width:
+            size -= 2
+        return size
 
     def text(self, xy, content, size, color, weight="semibold", anchor=None, max_width=None):
         content = str(content)
@@ -192,12 +225,33 @@ class Board:
             raise SystemExit(f"说明文字不小于 40px：{content} {size}px")
         if is_seq and size < 28:
             raise SystemExit(f"序号不小于 28px：{content} {size}px")
+        f = font(size, weight)
         if max_width is not None:
-            box = self.draw.textbbox((0, 0), content, font=font(size, weight))
+            box = self.draw.textbbox((0, 0), content, font=f)
             width = box[2] - box[0]
             if width > max_width:
                 raise SystemExit(f"文字超出宽度：{content} {width}px > {max_width}px")
-        self.draw.text(xy, content, font=font(size, weight), fill=color, anchor=anchor)
+        self.draw.text(xy, content, font=f, fill=color, anchor=anchor)
+        self._text_boxes.append((self.draw.textbbox(xy, content, font=f, anchor=anchor),
+                                 content, size))
+
+    def check_text_overlaps(self, min_overlap: int = 2) -> None:
+        """同一张图里任意两段文字相交都视为缺陷。
+
+        素材文案经常换，靠人眼逐张看容易漏；这里在落盘前拦一次。
+        """
+        problems = []
+        boxes = self._text_boxes
+        for index, (first, first_text, _) in enumerate(boxes):
+            for second, second_text, _ in boxes[index + 1:]:
+                overlap_w = min(first[2], second[2]) - max(first[0], second[0])
+                overlap_h = min(first[3], second[3]) - max(first[1], second[1])
+                if overlap_w > min_overlap and overlap_h > min_overlap:
+                    problems.append(
+                        f"文字重叠：{first_text!r} 与 {second_text!r}"
+                        f"（{overlap_w}×{overlap_h}px）")
+        if problems:
+            raise SystemExit("；".join(problems))
 
     def card(self, box, radius=32, fill=WHITE, shadow=26):
         """白卡 + 柔和投影 + 发丝边，是所有版式的基础材质。"""
@@ -225,12 +279,16 @@ class Board:
         self.draw.line((x1, y, x2, y), fill=color, width=width)
 
     def header(self, kicker: str, title: str, left: int = 96):
-        title_size = STEPS["title"] if self.size == "16x9" else 82
+        wide = self.size == "16x9"
+        max_width = self.w - left - 126
+        title_size = self.fit_size(title, STEPS["title"] if wide else 82, max_width,
+                                   minimum=64 if wide else 56)
+        kicker_size = self.fit_size(kicker, 42 if wide else 40, max_width, minimum=40)
         self.bar((left, 90, left + 10, 136), ORANGE, radius=5)
-        self.text((left + 30, 78), kicker, 42 if self.size == "16x9" else 40,
-                  MUTE, weight="medium", max_width=self.w - left - 126)
-        self.text((left + 30, 152 if self.size == "16x9" else 146), title, title_size,
-                  INK, max_width=self.w - left - 126)
+        self.text((left + 30, 78), kicker, kicker_size,
+                  MUTE, weight="medium", max_width=max_width)
+        self.text((left + 30, 152 if wide else 146), title, title_size,
+                  INK, max_width=max_width)
 
     def footer(self, content: str):
         top = self.h - 124
@@ -269,5 +327,6 @@ class Board:
         self.draw = ImageDraw.Draw(self.image)
 
     def save(self, path: Path):
+        self.check_text_overlaps()
         path.parent.mkdir(parents=True, exist_ok=True)
         self.image.save(path, "PNG", optimize=True)

@@ -69,7 +69,12 @@
 - 底由 `craft.backdrop()` 生成：浅冷渐变（`#FCFEFF → #EBF2FB`）+ 两团低对比柔光 + 极细噪点，不铺工程网格，不是纯色平涂。
 - 卡片用 `Board.card()` 的「白底 + 发丝描边 + 柔和投影」；大面积用深色 `NIGHT` 与浅底，蓝/青绿/橙只出现在序号徽章、色条等小面积强调上。白字在色块上对比度至少 4.5。
 - 一张图只讲一件事。图中不出现「个人 IP」「AI 应用思考」等内部标签。
-- **工艺统一不等于版式统一**：同一套字号、配色和留白下，要按内容关系选构图。可用 `cards`、`split`、`rows`、`statement`、`compare`、`path`；一篇三图不得连续用同一版式，也不要让不同期文章看起来只是换了文字。
+- **工艺统一不等于版式统一**：同一套字号、配色和留白下，要按内容关系选构图。可用 `cards`、`split`、`rows`、`statement`、`compare`、`path`、`hero`、`matrix`、`question`；一篇三图不得连续用同一版式，也不要让不同期文章看起来只是换了文字。
+- **版式不再随机抽**：`render.py` 按「数据形状 → 内容关系 → 最近 3 期使用次数」选版式。有 `steps` / `cells` / `top-bottom` / `statement` 等结构时按结构选；没有结构时按标题里的「不是/而是、先/再/最后、几类」等关系词打分；最后才在并列候选里随机。只写标题不写结构时，也能选出版式。
+- **卡片与文字自适应**：卡片高度随内容行数收缩，文字块在卡片内垂直居中；竖版封面要点按可用高度分散，不再全部贴在上半屏。
+- **文字相交直接报错**：同一张图里任意两段文字重叠，`render.py` 在落盘前抛错并指出是哪两段，不再依赖肉眼逐张检查。
+- **颜色可承载语义**：条目可写 `role`：`problem` 橙、`solution` / `action` 青、`context` 蓝、`deep` 深蓝。`matrix` 可加 `legend`（如「业务补 / 数据补 / 权限补 / 规则补」），让颜色有可读的含义，而不是装饰。
+- **封面用关系图形**：2.35:1 封面可写 `motif`：`gap`（默认，断线缺口）、`fork`（分叉）、`none`；用一个与判断相关的极简图形替代装饰圆环。
 - 生成时检查每行文字不超出卡片宽度。超了就改文案，不把字缩到 40px 以下。
 - 公众号文章默认按长文制作：3 张 16:9 横图，按 `配图位置.json` 穿插在段落后，不堆在文首或文末。`01_3x4_*.png` 是小红书短稿规格，不得直接用于公众号文章。
 - 公众号长文走 `omnipost/scripts/publish_ai_share_longform.py`，短稿走 `omnipost/scripts/publish_ai_share.py`；脚本选择错误会把低配竖图带进公众号。
@@ -81,14 +86,20 @@
 ```bash
 python3 河狸云蓝枢_自媒体物料包/配图工坊/render.py \
   <父规格.json> --mode episode
+# 预览到别处，不覆盖正式图、不写 registry
+python3 河狸云蓝枢_自媒体物料包/配图工坊/render.py \
+  <父规格.json> --mode episode --out 预览归档/本期
+# 只检查排版，不落盘
+python3 河狸云蓝枢_自媒体物料包/配图工坊/render.py \
+  <父规格.json> --mode episode --check-only
 ```
 
 父规格示例（见 `references/image-craft.md`）：
-- 自动分配互不相同版式（从 `cards/split/rows/statement/compare/path` 无放回抽取）
-- 自动按固定色序分配色块（navy→blue→teal→orange，不撞色）
+- 按数据形状与关系选互不相同的版式（不再从池里无放回随机）
+- 按 `role` 或版式默认色序分配色块，矩阵可加 `legend`
 - 自动生成文件名、kicker、footer
 - 输出联排预览图 `preview_联排.png` 供快速确认
-- 自动写入 `assets/image-registry.json` 做跨期去重
+- 自动写入 `assets/image-registry.json`（SHA + 16×16 感知哈希）做跨期去重；`--out` 预览时不写
 
 ## 七、自动化校验（v2.4.4+ 新增）
 
@@ -97,10 +108,11 @@ python3 河狸云蓝枢_自媒体物料包/配图工坊/render.py \
 ```bash
 RENDER_DIR=/path/to/配图工坊 python3 ~/.agents/skills/personal-ip-ai-content/scripts/validate_images.py \
   --dir <长文目录> --mode longform \
+  --spec <配图规格.json> \
   --registry /path/to/配图工坊/assets/image-registry.json
 ```
 
-校验项：尺寸比例、跨期去重（SHA-256 + 感知哈希）、色块对比度、版式唯一性、禁词、文本溢出预检。
+校验项：尺寸比例、跨期去重（SHA-256 + 16×16 感知哈希）、色块对比度、版式唯一性、禁词、文本溢出与文字重叠。带 `--spec` 时复用 `render.py` 的真实排版几何做重叠/溢出检查；不带时只能检查尺寸与哈希。
 
 ## 八、检查命令
 

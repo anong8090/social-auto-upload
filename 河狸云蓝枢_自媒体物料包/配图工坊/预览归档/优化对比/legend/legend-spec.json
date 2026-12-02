@@ -1,0 +1,25 @@
+{
+  "line": "personal",
+  "out": "预览归档/优化对比/legend",
+  "images": [
+    {
+      "file": "legend.png",
+      "size": "16x9",
+      "layout": "matrix",
+      "kicker": "四类缺口",
+      "title": "谁负责补，颜色就归谁",
+      "cells": [
+        {"label": "本体缺口", "title": "补指标定义", "line": "「严重隐患」没有统一口径", "role": "problem"},
+        {"label": "数据缺口", "title": "接入隐患字段", "line": "口径已定，字段取不到", "role": "action"},
+        {"label": "权限缺口", "title": "按权限处理", "line": "字段存在，提问人看不到", "role": "context"},
+        {"label": "规则缺口", "title": "补组合筛选", "line": "两项能查，不能一起查", "role": "deep"}
+      ],
+      "legend": [
+        {"color": "orange", "label": "业务补"},
+        {"color": "teal", "label": "数据补"},
+        {"color": "blue", "label": "权限补"},
+        {"color": "navy", "label": "规则补"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "line": "personal",
+  "out": "预览归档/优化对比/edge",
+  "images": [
+    {"file":"edge_rows_3x4.png","size":"3x4","layout":"rows","kicker":"边界检查","title":"长标签与长正文","rows":[
+      {"label":"自然语言找图和状态确认","text":"按项目专业楼栋成册，再确认哪一版是现行版本","color":"navy"},
+      {"label":"套图目录","text":"短文本","color":"blue"},
+      {"label":"版本状态","text":"已确认、待确认、已作废三种状态分开显示","color":"teal"}
+    ]},
+    {"file":"edge_compare.png","size":"16x9","layout":"compare","kicker":"对照","title":"不是条件越多越好，而是先问清要查什么","top":{"title":"把能想到的条件都加上","lines":["条件越多越安全","执行时缺一项就出错","结果没人敢用"]},"bottom":{"title":"先保留用户原问题","lines":["缺哪项就说明哪项","常用查询单独验","再启用新规则"]}},
+    {"file":"edge_path.png","size":"16x9","layout":"path","kicker":"路径","title":"三步验收","steps":[
+      {"label":"留原问","text":"保留两个筛选条件\n不要合并","color":"navy"},
+      {"label":"修规则","text":"支持条件同时生效\n并记录变更","color":"blue"},
+      {"label":"做验算","text":"只满足一项应被排除\n两项都满足才保留","color":"teal"}
+    ]}
+  ]
+}

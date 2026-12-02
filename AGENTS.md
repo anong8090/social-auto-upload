@@ -144,6 +144,7 @@
    - 一张图只讲一件事。生成时检查每行文字不超出卡片宽度。超了就改文案或加大卡片，不要把字缩到 40px 以下。
    - 用 Pillow 合成。禁止绘制 Emoji（会变成缺字框），用几何徽章或数字圆标。可以嵌入已授权的真实界面，但截图不能把说明字挤小。
    - 生成入口是 `河狸云蓝枢_自媒体物料包/配图工坊/render.py`，不要再复制 `生成第N期配图.py`。主线规格 `line` 为 `mainline`，封面用 `cover`。细则见个人 IP 技能 `references/image-craft.md`。主线只多两件事：正版 Logo、真实界面截图。
+   - 版式不再随机抽：`render.py` 按数据形状和内容关系选版式，卡片高度随行数自适应；条目可用 `role`（problem/solution/action/context/deep）让颜色有语义，`matrix` 可加 `legend` 图例，2.35:1 封面可用 `motif: gap|fork|none`。任一图内文字相交会在落盘前报错。预览用 `--out <目录>`（不覆盖正式图、不写 registry），排版检查用 `--check-only`；发布前可加 `validate_images.py --spec <规格.json>` 复用真实排版几何复查。
 2. **正版河狸云 Logo 铁律**：
    - **唯一合法 Logo 路径**：`河狸云蓝枢_自媒体物料包/品牌标准资产/official_logo_transparent.png`（橙色方块白底剪影 + `河狸云` 标准字，透明通道 PNG）。
    - **严禁使用 AI 模型生成的卡通海狸/假河狸图标！** 如不确定，宁可不放 Logo，也绝不使用 AI 幻觉图形。
