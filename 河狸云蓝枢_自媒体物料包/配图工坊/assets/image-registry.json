@@ -74,24 +74,24 @@
   },
   "缺口台账": {
     "00_封面_2.35x1_缺口台账.png": {
-      "hash": "f55f3a3d896072e4",
+      "hash": "9586cc49405d4dcb",
       "layout": "article_cover",
       "theme": "先建缺口台账"
     },
     "01_16x9_缺口台账.png": {
-      "hash": "f2bbccd5134178cf",
-      "layout": "compare",
-      "theme": "更贵的是顺滑的错"
+      "hash": "957e85f73c97a73d",
+      "layout": "split",
+      "theme": "少一个条件，查的是另一批项目"
     },
     "02_16x9_缺口台账.png": {
-      "hash": "625e4b7db8a7ddfa",
-      "layout": "split",
-      "theme": "先归因到层，再决定改哪里"
+      "hash": "6d17cdf20ef18e00",
+      "layout": "matrix",
+      "theme": "四种缺口，四种修法"
     },
     "03_16x9_缺口台账.png": {
-      "hash": "2caf3ee914c99997",
+      "hash": "8ddf7b0875b27044",
       "layout": "path",
-      "theme": "让缺口走完一条路"
+      "theme": "一条缺口怎样验收"
     }
   },
   "只读不是保守合并版": {
