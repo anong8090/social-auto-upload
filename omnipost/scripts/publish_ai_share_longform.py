@@ -102,6 +102,8 @@ def check_content(day_dir: Path, min_chars: int, platforms: list[int]) -> dict:
     for word in preflight.STATIC_BANNED_WORDS:
         if word in body:
             errors.append(f"正文出现项目零容忍词「{word}」")
+    for hit in preflight.absolute_first_hits(body):
+        errors.append(f"正文出现绝对化用语「{hit}」")
     public_errors, public_warnings = share.check_public_level(body)
     errors.extend(public_errors)
     warnings.extend(public_warnings)
