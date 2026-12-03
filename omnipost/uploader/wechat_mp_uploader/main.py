@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import sys
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -481,9 +482,10 @@ class WechatMpPost(object):
             placed = []
             for image, anchor in zip(images, anchors):
                 positioned = await editor.evaluate("""(el, anchor) => {
-                    const blocks = [...el.querySelectorAll('p,h2,h3,li')];
+                    const blocks = [...el.querySelectorAll('p,li')];
                     const target = blocks.find((node) => (node.innerText || '').includes(anchor));
                     if (!target) return false;
+                    el.focus();
                     const range = document.createRange();
                     range.selectNodeContents(target);
                     range.collapse(false);
@@ -495,6 +497,10 @@ class WechatMpPost(object):
                 }""", anchor)
                 if not positioned:
                     raise RuntimeError(f"公众号正文未找到配图位置：{anchor[:24]}")
+                # 等 selectionchange 同步到编辑器，再通过原生换段更新其状态。
+                # 只改 DOM 会被 ProseMirror 恢复，图片也可能落入相邻标题。
+                await page.wait_for_timeout(200)
+                await page.keyboard.press("Enter")
                 before = await self._editor_image_count(editor)
                 await file_input.set_input_files([image], timeout=30000)
                 for _ in range(30):
@@ -698,6 +704,17 @@ class WechatMpPost(object):
     async def _assert_media_ready(self, page: Page, editor) -> None:
         images = await self._editor_image_count(editor)
         cover = await self._cover_ready(page)
+        in_heading = await editor.evaluate("""(el) => [...el.querySelectorAll('img[src]')].some(img => {
+            if (img.closest('h1,h2,h3,h4,h5,h6')) return true;
+            for (let node = img.parentElement; node && node !== el; node = node.parentElement) {
+                const headings = [...node.querySelectorAll('h1,h2,h3,h4,h5,h6')];
+                if (headings.length && (node.innerText || '').trim() ===
+                    headings.map(h => h.innerText).join('\\n').trim()) return true;
+            }
+            return false;
+        })""")
+        if in_heading:
+            raise RuntimeError("公众号正文图片落入标题容器，停止保存")
         if not images or not cover:
             raise RuntimeError(
                 f"公众号保存前图文闸门未通过：正文图片={images}，封面非空={cover}"
@@ -905,13 +922,17 @@ class WechatMpPost(object):
                 if body_is_html:
                     safe_html = re.sub(r"(?is)<(script|style)\b.*?</\1>", "", self.body)
                     safe_html = re.sub(r"(?i)\son\w+\s*=\s*(['\"]).*?\1", "", safe_html)
+                    await page.keyboard.press("Meta+A" if sys.platform == "darwin" else "Control+A")
                     await editor.evaluate(
                         """(el, html) => {
-                            el.innerHTML = html;
-                            el.dispatchEvent(new InputEvent('input', {
-                                bubbles: true, inputType: 'insertHTML'
+                            const data = new DataTransfer();
+                            data.setData('text/html', html);
+                            const plain = document.createElement('div');
+                            plain.innerHTML = html;
+                            data.setData('text/plain', plain.textContent || '');
+                            el.dispatchEvent(new ClipboardEvent('paste', {
+                                clipboardData: data, bubbles: true, cancelable: true
                             }));
-                            el.dispatchEvent(new Event('change', { bubbles: true }));
                         }""",
                         safe_html,
                     )
@@ -932,6 +953,15 @@ class WechatMpPost(object):
                         self.body,
                     )
                 await page.wait_for_timeout(800)
+                if body_is_html:
+                    matches = await editor.evaluate("""(el, html) => {
+                        const template = document.createElement('div');
+                        template.innerHTML = html;
+                        const norm = s => (s || '').replace(/[\\s\\u200b]/g, '');
+                        return norm(el.textContent) === norm(template.textContent);
+                    }""", safe_html)
+                    if not matches:
+                        raise RuntimeError("公众号正文未保留本次排版内容，停止插图和保存")
                 got = len(((await editor.inner_text()) or "").strip())
                 # HTML 母本的源码含标签与 style，渲染后的纯文本必然短得多；
                 # 只校验可读正文确实落进编辑器，避免把合法排版误判为失败。
