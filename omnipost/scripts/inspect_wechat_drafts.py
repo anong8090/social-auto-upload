@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""只读盘点微信公众号草稿箱：列出全部草稿的标题、封面、更新时间与详情链接。
+"""只读盘点公众号文章草稿分栏首页：列出ID、标题、封面和更新时间。
 
 不修改、不保存、不发布任何草稿。输出 JSON 到 logs/wechat_drafts_inventory_<stamp>.json。
 """
@@ -67,7 +67,7 @@ async def _run(headless: bool = True) -> list[dict]:
                         break
             if not draft_url:
                 raise RuntimeError("后台未找到草稿箱入口；cookie 可能失效，请重新登录")
-            print(f"草稿箱入口：{draft_url}", file=sys.stderr)
+            print("已定位文章草稿箱入口（不输出会话参数）", file=sys.stderr)
             await page.goto(draft_url, timeout=60000, wait_until="domcontentloaded")
             await page.wait_for_timeout(6000)
 
@@ -86,8 +86,9 @@ async def _run(headless: bool = True) -> list[dict]:
                     const hasMmbiz = /mmbiz\.(qpic|qlogo)\.cn/i.test(html);
                     const timeNode = el.querySelector('.weui-desktop-publish__time, [class*="time"]');
                     const time = (timeNode?.innerText || '').trim();
-                    const link = el.querySelector('a[href*="appmsgid"]')?.getAttribute('href') || '';
-                    return {title, cover: cover || hasMmbiz, time, link};
+                    const id = el.querySelector('[data-appid]')?.getAttribute('data-appid') || '';
+                    const kind = el.querySelector('.weui-desktop-publish__cover-item_appsmg') ? 'article' : 'unknown';
+                    return {id, kind, title, cover: cover || hasMmbiz, time, link: ''};
                 }).filter(x => x.title)"""
             )
             # 整页文本兜底：若卡片选择器改版导致抓空，把可见标题列表带回来。
@@ -109,7 +110,7 @@ def main() -> int:
         if "_fallback_text" in c:
             print("[提醒] 未定位到草稿卡片，已保存页面文本兜底")
             continue
-        print(f"{i:2d}. {c['title'][:40]:<42} 封面={'有' if c['cover'] else '无'}  {c['time']}")
+        print(f"{i:2d}. ID={c['id']} {c['title'][:40]:<42} 封面={'有' if c['cover'] else '无'}  {c['time']}")
     print(f"明细：{out}")
     return 0
 
