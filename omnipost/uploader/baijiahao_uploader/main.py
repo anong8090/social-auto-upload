@@ -5,7 +5,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from playwright.async_api import Playwright, async_playwright, Page
+from playwright.async_api import Playwright, async_playwright, Page, expect
 import os
 import time
 import asyncio
@@ -1134,10 +1134,13 @@ class BaiJiaHaoArticle(object):
             # 多张弹窗可能同时留在 DOM；只点可见、可点击的那个，不能简单取 .last。
             loc = page.locator(sel).filter(visible=True)
             try:
+                # 上传成功提示可能先于确认按钮就绪，等待真实可点击状态。
+                await loc.first.wait_for(state="visible", timeout=5000)
                 count = await loc.count()
                 for i in range(count - 1, -1, -1):
                     candidate = loc.nth(i)
-                    if await candidate.is_visible() and not await candidate.is_disabled():
+                    if await candidate.is_visible():
+                        await expect(candidate).to_be_enabled(timeout=5000)
                         await candidate.click(force=True, timeout=5000)
                         return True
             except Exception:
