@@ -3,7 +3,7 @@
 > 适用：`河狸云蓝枢_自媒体物料包/AI能力分享内容线/` 下的短稿与长文。
 >
 > 检查入口：`~/.agents/skills/personal-ip-ai-content/scripts/check_draft.py` 的 `check_images`。
-> 生成入口：`河狸云蓝枢_自媒体物料包/配图工坊/render.py`（规格 `line` 用 `personal`）。
+> 默认生成：内置AI生图；实际参考与完整工艺见 [技能配图规范](/Users/anong/.agents/skills/personal-ip-ai-content/references/image-craft.md)。
 > 校验入口：`~/.agents/skills/personal-ip-ai-content/scripts/validate_images.py`（v2.4.4+）。
 
 ## 一、规格
@@ -12,7 +12,7 @@
 | --- | --- | --- | --- | --- |
 | 公众号内文横图 | 16:9 | 1920×1080 | 1200 | 正文按段落穿插 |
 | 公众号封面 | 2.35:1 | 2160×920 | 900 | 分享卡片封面，微信还会按 1:1 居中裁切 |
-| 小红书 / 短稿 | 3:4 | 1080×1440 | 1000 | 一图一概念的竖版卡片 |
+| 小红书 / 公众号贴图 | 3:4 | 1080×1440 | 1000 | 一图一信息任务的竖版AI图文 |
 
 - 比例容差 ±2%；超出范围会提示「配图比例不是 16:9 / 3:4」。
 - 长文至少 1 张 16:9 横图；短稿至少 1 张 3:4 竖图。
@@ -44,7 +44,7 @@
 | 录入省下的时间去了哪里？ | 画一笔单据从生成到确认的交接。标出录入员省去的动作，以及复核员还要打开原件核对的动作，让读者看到成本转移的可能。 |
 | 暂时算不清，下一步做什么？ | 按缺的证据分支。缺人工耗时就抽样计时，缺复核成本就并行试跑，缺错误责任人就先确定谁处理异常。 |
 
-公众号独立封面用一个短问题或一个可辨认的业务对象引出选择。小红书竖图从长文挑一个可独立使用的判断，把触发条件和对应动作放在同一屏。以上三问只示范这一篇，其他选题按自己的推理安排图序。
+公众号独立封面用一个短问题或一个可辨认的业务对象引出选择。小红书与公众号贴图从正文挑一个可独立使用的判断，把触发条件和对应动作放在同一屏。以上三问只示范这一篇，其他选题按自己的推理安排图序。
 
 交稿时把图缩到约 390px 宽，遮住正文，检查读者能否指出「在比较什么」「哪个条件会改变结果」。再放回段落检查，若撤图后只少了一句重复的标题，就重画最难靠文字讲清的关系。字号和尺寸由工艺检查把关，论点与证据由审稿人核对。
 
@@ -60,72 +60,12 @@
 - 文件名含「个人IP」或「素材」 → 提示内部标签。
 - 与往期图片完全相同或视觉高度相似 → 提示复用/视觉重复。
 
-## 五、视觉工艺（强制）
+## 五、按内容选择视觉形式
 
-与技能 `personal-ip-ai-content` 的 `references/image-craft.md` 同一套，不要等用户再说明。生成入口：`河狸云蓝枢_自媒体物料包/配图工坊/render.py`，规格 `line` 用 `personal`。不要再复制各期自己的 `生成配图.py`。
+采用有关键文字的 AI 图文设计；按本期内容选择材质、配色、画风和构图，纸张质感或某套颜色只作为单篇设计选择，不是通用标准。观点、关系图或实用表承载关键判断，完整论证留正文。实际参考PNG与工具分流统一维护在 [技能配图工艺](/Users/anong/.agents/skills/personal-ip-ai-content/references/image-craft.md)，有指定参考时实际看图并说明借鉴范围，案例不自动成为本期配色与材质；不再默认程序白卡或无字氛围图。
 
-- 画布 `1920×1080`，按微信缩到约 390px 后仍能读。走字号阶梯：标题 96、主张 62、正文 44–46、注释 38–40；正文不低于 40px。
-- 苹方 PingFang 的 medium / semibold。不用 STHeiti 细体堆小字。
-- 底由 `craft.backdrop()` 生成：浅冷渐变（`#FCFEFF → #EBF2FB`）+ 两团低对比柔光 + 极细噪点，不铺工程网格，不是纯色平涂。
-- 卡片用 `Board.card()` 的「白底 + 发丝描边 + 柔和投影」；大面积用深色 `NIGHT` 与浅底，蓝/青绿/橙只出现在序号徽章、色条等小面积强调上。白字在色块上对比度至少 4.5。
-- 一张图只讲一件事。图中不出现「个人 IP」「AI 应用思考」等内部标签。
-- **工艺统一不等于版式统一**：同一套字号、配色和留白下，要按内容关系选构图。可用 `cards`、`split`、`rows`、`statement`、`compare`、`path`、`hero`、`matrix`、`question`；一篇三图不得连续用同一版式，也不要让不同期文章看起来只是换了文字。
-- **版式不再随机抽**：`render.py` 按「数据形状 → 内容关系 → 最近 3 期使用次数」选版式。有 `steps` / `cells` / `top-bottom` / `statement` 等结构时按结构选；没有结构时按标题里的「不是/而是、先/再/最后、几类」等关系词打分；最后才在并列候选里随机。只写标题不写结构时，也能选出版式。
-- **卡片与文字自适应**：卡片高度随内容行数收缩，文字块在卡片内垂直居中；竖版封面要点按可用高度分散，不再全部贴在上半屏。
-- **文字相交直接报错**：同一张图里任意两段文字重叠，`render.py` 在落盘前抛错并指出是哪两段，不再依赖肉眼逐张检查。
-- **颜色可承载语义**：条目可写 `role`：`problem` 橙、`solution` / `action` 青、`context` 蓝、`deep` 深蓝。`matrix` 可加 `legend`（如「业务补 / 数据补 / 权限补 / 规则补」），让颜色有可读的含义，而不是装饰。
-- **封面用关系图形**：2.35:1 封面可写 `motif`：`gap`（默认，断线缺口）、`fork`（分叉）、`none`；用一个与判断相关的极简图形替代装饰圆环。
-- 生成时检查每行文字不超出卡片宽度。超了就改文案，不把字缩到 40px 以下。
-- 公众号文章默认按长文制作：3 张 16:9 横图，按 `配图位置.json` 穿插在段落后，不堆在文首或文末。`01_3x4_*.png` 是小红书短稿规格，不得直接用于公众号文章。
-- 公众号长文走 `omnipost/scripts/publish_ai_share_longform.py`，短稿走 `omnipost/scripts/publish_ai_share.py`；脚本选择错误会把低配竖图带进公众号。
+公众号文章与贴图是不同入口：文章保留16:9内文和独立2.35:1封面；贴图用3:4，按当前后台描述容量核验。已有脚本不支持贴图时，不通过改规格强行套用。发布授权和草稿回读要求不因视觉形式改变。
 
-## 六、整篇模式生成（v2.4.4+ 推荐）
+## 六、机械校验
 
-长文配图建议使用「父规格」+ `--mode episode` 一次性生成 3 张图：
-
-```bash
-python3 河狸云蓝枢_自媒体物料包/配图工坊/render.py \
-  <父规格.json> --mode episode
-# 预览到别处，不覆盖正式图、不写 registry
-python3 河狸云蓝枢_自媒体物料包/配图工坊/render.py \
-  <父规格.json> --mode episode --out 预览归档/本期
-# 只检查排版，不落盘
-python3 河狸云蓝枢_自媒体物料包/配图工坊/render.py \
-  <父规格.json> --mode episode --check-only
-```
-
-父规格示例（见 `references/image-craft.md`）：
-- 按数据形状与关系选互不相同的版式（不再从池里无放回随机）
-- 按 `role` 或版式默认色序分配色块，矩阵可加 `legend`
-- 自动生成文件名、kicker、footer
-- 输出联排预览图 `preview_联排.png` 供快速确认
-- 自动写入 `assets/image-registry.json`（SHA + 16×16 感知哈希）做跨期去重；`--out` 预览时不写
-
-## 七、自动化校验（v2.4.4+ 新增）
-
-落盘前/发布前建议跑一遍：
-
-```bash
-RENDER_DIR=/path/to/配图工坊 python3 ~/.agents/skills/personal-ip-ai-content/scripts/validate_images.py \
-  --dir <长文目录> --mode longform \
-  --spec <配图规格.json> \
-  --registry /path/to/配图工坊/assets/image-registry.json
-```
-
-校验项：尺寸比例、跨期去重（SHA-256 + 16×16 感知哈希）、色块对比度、版式唯一性、禁词、文本溢出与文字重叠。带 `--spec` 时复用 `render.py` 的真实排版几何做重叠/溢出检查；不带时只能检查尺寸与哈希。
-
-## 八、检查命令
-
-```bash
-# 短稿
-omnipost/.venv/bin/python "$HOME/.agents/skills/personal-ip-ai-content/scripts/check_draft.py" \
-  --dir "河狸云蓝枢_自媒体物料包/AI能力分享内容线/<YYYY-MM-DD>" \
-  --mode daily --platform auto --project-strict
-
-# 长文
-omnipost/.venv/bin/python "$HOME/.agents/skills/personal-ip-ai-content/scripts/check_draft.py" \
-  --dir "河狸云蓝枢_自媒体物料包/AI能力分享内容线/<长文目录>" \
-  --mode longform --platform auto --project-strict
-```
-
-Pillow 不可用时只提示「未安装 Pillow，跳过配图尺寸校验」，脚本不会崩溃。
+AI图先逐张目视审读中文与逻辑，再沿用技能的validate_images.py做尺寸、去重等机械检查；不提供程序规格冒充模型图几何核验。图序按实际上传清单回读。只有用户明确选程序制图时才加载 [备用工艺](/Users/anong/.agents/skills/personal-ip-ai-content/references/programmatic-image-craft.md)；不新增每期绘图脚本。

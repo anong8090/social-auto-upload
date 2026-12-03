@@ -36,6 +36,14 @@ PY
 - `type=12` 微信公众号，`type=1` 小红书。
 - Cookie 文件不存在或登录失效：先处理登录，不要把未登录当成成功。
 
+### 交稿/存草稿前的内容检查
+
+先按 [内容价值审查](/Users/anong/.agents/skills/personal-ip-ai-content/references/ip-playbook.md#内容价值审查) 对比最相近的已发正文，把新增内容与承载段落、事实依据、保留/合并/换题结论记入当次工作记录。只换题目或换图而没有新增解释、方法或改判条件，先改内容，不进入平台存稿。离线预检通过不能代替这一步。
+
+公众号已发操作走 `omnipost/scripts/wechat_published.py`（默认只读）：`snapshot`取真实类型与ID，`backup`完整保存图片，`check-delete`拦截跨类型与不完整备份，`patch`做有限正文纠错和公开回读；命令及人工判断边界见技能 [持久入口](/Users/anong/.agents/skills/personal-ip-ai-content/references/publishing.md#公众号已发内容持久检查与纠错入口)。新选题的论点审查不能直接代替已发删文依据。
+
+修稿先分清草稿与已发表原文：本 Runbook 的原位修补命令只用于草稿；已发文章只支持平台允许的有限修改，先只读核实当次提示。删除、隐藏、提交修订和重发不包含在“审查并给建议”的授权中。
+
 ## 1. 每日精炼稿（公众号）
 
 ```bash
