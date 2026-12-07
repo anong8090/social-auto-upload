@@ -23,7 +23,8 @@
     legend: [{color, label}]                layout=matrix 四色图例
     motif: gap|fork|none                    2.35:1 封面的极简图形，默认 gap
     relation: 说明「比较 / 顺序 / 并列 / 转折」，帮助自动选版式
-    shot: 产品真实界面截图文件名              仅 mainline
+    shot: 横版产品真实界面截图文件名          仅 mainline
+    portrait_shot: 竖版产品真实界面截图文件名  仅 mainline，放在标题和要点之间
 
   role 可选 problem / solution / action / context / deep，用来给颜色赋予语义；
   不写 role 时按版式默认色序。全文任何文字相交都会在落盘前报错。
@@ -487,6 +488,12 @@ def draw_cover(board: Board, image: dict, line: str):
         # 竖版标题两行在 y≈342 结束，400 起排仍有余量；三行才需要下移
         area_top = 400 + 100 * max(0, title_lines - 2)
     area_bottom = (board.h - 204) if not wide else 876
+    if not wide and image.get("portrait_shot"):
+        shot_top = area_top + 14
+        shot_bottom = shot_top + 424
+        board.card((96, shot_top, 984, shot_bottom))
+        board.shot(image["portrait_shot"], (112, shot_top + 16, 968, shot_bottom - 16))
+        area_top = shot_bottom + 30
     text_total = sum(len(block) * line_step for block in blocks)
     slots = max(1, len(blocks) - 1)
     gap = min(220, max(56, (area_bottom - area_top - text_total) // slots))
