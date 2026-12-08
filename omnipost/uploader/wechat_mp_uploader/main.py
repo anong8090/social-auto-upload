@@ -252,6 +252,7 @@ class WechatMpPost(object):
         existing_draft_title="",
         replacement_title="",
         inline_image_anchors=None,
+        ai_declare: bool = True,
     ):
         raw_title = (title or "").strip()
         self.title = re.sub(r"^【.*?】\s*", "", raw_title).strip()[:TITLE_MAX_LEN]
@@ -274,6 +275,7 @@ class WechatMpPost(object):
         # 修补既有草稿时允许显式换标题；默认仍保留原标题，避免误覆盖。
         self.replacement_title = (replacement_title or "").strip()[:TITLE_MAX_LEN]
         self.inline_image_anchors = [str(x).strip() for x in (inline_image_anchors or []) if str(x).strip()]
+        self.ai_declare = bool(ai_declare)
         self._draft_patch_mode = bool(self.existing_draft_title)
         # 用户明确要求全部走无头，dry_run 也不弹可见窗口
         self.headless = True
@@ -631,10 +633,8 @@ class WechatMpPost(object):
             return
         if abs(ratio - 2.35) > 0.12:
             return
-        found = await editor.evaluate(r"""(el) => [...el.querySelectorAll('img')].some(
-            i => i.naturalHeight && Math.abs(i.naturalWidth / i.naturalHeight - 2.35) < 0.12)""")
-        if found:
-            return
+        # 重跑修补时正文可能残留上一轮封面；先清干净，确保下面选封面只选到新图。
+        await self._drop_standalone_cover_from_body(editor, require=False)
         await editor.evaluate(r"""(el) => {
             el.focus();
             const r = document.createRange();
@@ -662,11 +662,12 @@ class WechatMpPost(object):
             raise RuntimeError("封面图未成功插入正文，无法从正文选择封面")
         wechat_mp_logger.info("已把独立封面临时插入正文，准备设置封面")
 
-    async def _drop_standalone_cover_from_body(self, editor) -> None:
-        """独立封面设完封面后，从正文删掉那张 2.35:1 的封面图。
+    async def _drop_standalone_cover_from_body(self, editor, require: bool = True) -> None:
+        """独立封面设完封面后，从正文删掉所有 2.35:1 的封面图。
 
         公众号只能「从正文选择」设封面，所以封面必须先插进正文；设完再删，
-        保证正文只留下调用方给的正文配图，不重复一张封面。
+        保证正文只留下调用方给的正文配图，不重复一张封面。重跑修补时正文
+        可能残留上一轮的封面，插入前也会先调用本方法清干净。
         """
         if not self.cover_path:
             return
@@ -679,20 +680,36 @@ class WechatMpPost(object):
             return
         if abs(ratio - 2.35) > 0.12:
             return
-        removed = await editor.evaluate(r"""(el) => {
-            const imgs = [...el.querySelectorAll('img')].filter(i => i.naturalWidth > 400);
-            const hit = imgs.find(i => i.naturalHeight &&
-                Math.abs(i.naturalWidth / i.naturalHeight - 2.35) < 0.12);
-            if (!hit) return false;
-            const block = hit.closest('p,section,li');
-            hit.remove();
-            if (block && block !== el && !(block.innerText || '').trim() && !block.querySelector('img')) {
-                block.remove();
-            }
-            return true;
-        }""")
-        if not removed:
-            raise RuntimeError("未在正文中定位到独立封面图，正文可能残留封面，停止保存")
+        # 图片可能懒加载，先滚到底再回顶部，确保 2.35:1 的封面图已拿到 naturalWidth。
+        await editor.evaluate("el => { el.scrollTop = el.scrollHeight; }")
+        await editor.page.wait_for_timeout(800)
+        await editor.evaluate("el => { el.scrollTop = 0; }")
+        await editor.page.wait_for_timeout(800)
+        removed_any = False
+        for _ in range(6):
+            removed = await editor.evaluate(r"""(el) => {
+                const hit = [...el.querySelectorAll('img')].find(i => i.naturalWidth > 400 &&
+                    i.naturalHeight && Math.abs(i.naturalWidth / i.naturalHeight - 2.35) < 0.12);
+                if (!hit) return false;
+                const parent = hit.parentElement;
+                hit.remove();
+                if (parent && parent !== el && !(parent.innerText || '').trim() &&
+                    !parent.querySelector('img')) parent.remove();
+                return true;
+            }""")
+            if not removed:
+                break
+            removed_any = True
+            await editor.page.wait_for_timeout(300)
+        remaining = await editor.evaluate(r"""(el) => [...el.querySelectorAll('img')].filter(i =>
+            i.naturalWidth > 400 && i.naturalHeight &&
+            Math.abs(i.naturalWidth / i.naturalHeight - 2.35) < 0.12).length""")
+        if remaining:
+            raise RuntimeError(f"正文仍残留 {remaining} 张 2.35:1 封面图，停止保存")
+        if not removed_any:
+            if require:
+                raise RuntimeError("未在正文中定位到独立封面图，正文可能残留封面，停止保存")
+            return
         after = await self._editor_image_count(editor)
         expected = len(self.file_list)
         if after != expected:
@@ -723,6 +740,48 @@ class WechatMpPost(object):
             f"公众号保存前图文核验通过：正文图片={images}，封面非空={cover}"
         )
 
+    async def _set_ai_declaration(self, page: Page) -> None:
+        """把「创作来源」声明为「内容由AI生成」，已声明则跳过。
+
+        平台依据《人工智能生成合成内容标识办法》要求 AI 生成内容主动声明；
+        该设置随草稿保存，不会触发发布。
+        """
+        area = page.locator("#js_claim_source_area").first
+        if not await area.count():
+            wechat_mp_logger.warning("未找到「创作来源」设置项，跳过 AI 声明")
+            return
+        current = (await area.inner_text()).replace("\xa0", " ")
+        if "AI生成" in current:
+            wechat_mp_logger.info("公众号创作来源已声明 AI 生成，无需重复设置")
+            return
+        trigger = area.get_by_text("未添加", exact=True)
+        if await trigger.count():
+            await trigger.first.click(timeout=8000)
+        else:
+            await area.locator("label").first.click(timeout=8000)
+        await page.wait_for_timeout(1500)
+        dialog = page.locator(".weui-desktop-dialog__wrp").filter(has_text="声明类型").first
+        if not await dialog.count():
+            raise RuntimeError("公众号创作来源弹窗未出现，AI 声明未设置")
+        option = dialog.get_by_text("含AI生成内容", exact=True).first
+        if not await option.count():
+            option = dialog.get_by_text("内容由AI生成", exact=True).first
+        if not await option.count():
+            option = dialog.get_by_text("AI生成内容", exact=True).first
+        if not await option.count():
+            raise RuntimeError("创作来源弹窗未找到「含AI生成内容」选项")
+        await option.click()
+        await page.wait_for_timeout(400)
+        confirm = dialog.locator('button:has-text("确认"), a:has-text("确认")').first
+        if not await confirm.count() or not await confirm.is_enabled():
+            raise RuntimeError("创作来源弹窗「确认」按钮不可用，AI 声明未保存")
+        await confirm.click()
+        await page.wait_for_timeout(2000)
+        current = (await area.inner_text()).replace("\xa0", " ")
+        if "AI生成" not in current:
+            raise RuntimeError(f"AI 声明回读失败，当前创作来源：{current.strip()[:30]}")
+        wechat_mp_logger.info("公众号创作来源已声明：含AI生成内容")
+
     async def _save_or_publish(self, page: Page) -> None:
         """只保存草稿；仅当调用方显式把 is_draft=False 才进入既有发表链路。"""
         preview_shot = Path(self.account_file).parent / "wechat_mp_draft_preview.png"
@@ -734,6 +793,8 @@ class WechatMpPost(object):
             return
 
         if self.is_draft:
+            if self.ai_declare:
+                await self._set_ai_declaration(page)
             save_draft_btn = page.locator(
                 '#js_submit button:has-text("保存为草稿"), '
                 'button:has-text("保存为草稿"), '

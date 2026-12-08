@@ -61,10 +61,18 @@ async def run(target: str):
         card = page.locator(".publish_card_container").nth(idx)
         await card.hover()
         await page.wait_for_timeout(800)
-        # 第二个图标是编辑
-        icons = card.locator(".weui-desktop-card__action .weui-desktop-tooltip__wrp a.weui-desktop-icon-btn")
+        # 禁止按图标序号点击：草稿卡片图标顺序不稳定，曾误点发表入口。
+        # 只按文本「编辑」定位，与上传器 _open_existing_draft 保持一致。
+        edit_wrap = card.locator(
+            ".weui-desktop-card__action .weui-desktop-tooltip__wrp"
+        ).filter(has_text="编辑").first
+        edit_icon = edit_wrap.locator("a.weui-desktop-icon-btn").first
+        if not (await edit_icon.count() and await edit_icon.is_visible()):
+            print(f"草稿「{target}」的编辑入口不可见，停止操作")
+            await browser.close()
+            return
         async with ctx.expect_page(timeout=15000) as popup:
-            await icons.nth(1).click(timeout=10000)
+            await edit_icon.click(timeout=10000)
         editor = await popup.value
         await editor.wait_for_load_state("domcontentloaded", timeout=30000)
         await editor.wait_for_timeout(6000)

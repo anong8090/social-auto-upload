@@ -79,6 +79,8 @@ async def run(titles: list[str], confirm: bool, ids=None) -> None:
                 raise ValueError("草稿ID未唯一定位，停止删除")
             print(f"{'将执行删除' if confirm else '只读预览'}: {current['id']} {current['title']}")
             if not confirm:
+                # 草稿箱卡片不区分长文文章与图文消息；同标题不同形态可能是正常双形态发布。
+                print("  [提醒] 形态未确认；先用 preview_wechat_draft.py 打开编辑页核对，再决定是否删除")
                 continue
             await card.hover()
             await page.wait_for_timeout(700)

@@ -63,6 +63,11 @@ async def run(target: str):
         await page.wait_for_timeout(800)
         icons = card.locator(".weui-desktop-card__action .weui-desktop-tooltip__wrp a.weui-desktop-icon-btn")
         print(f"图标数：{await icons.count()}")
+        # 图标顺序不稳定，序号点击曾误触发表入口；必须显式 --click 才动作。
+        if "--click" not in sys.argv:
+            print("只读模式：未点击任何图标；确认目标后用 --click 重跑")
+            await browser.close()
+            return
         await icons.nth(0).click(timeout=10000)
         await page.wait_for_timeout(2000)
 

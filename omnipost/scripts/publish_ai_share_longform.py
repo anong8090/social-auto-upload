@@ -269,7 +269,15 @@ def main() -> int:
                     is_draft=True,
                     dry_run=False,
                     existing_draft_title=locate_title if args.patch_existing else "",
-                    replacement_title=assets["title"] if args.patch_existing else "",
+                    # 标题没变就不重写：patch 模式重写标题需要可见的标题编辑器，
+                    # 部分草稿打开后标题层未就绪会误报失败；不写即保留原标题。
+                    replacement_title=(
+                        assets["title"]
+                        if args.patch_existing
+                        and re.sub(r"\s+", "", assets["title"])
+                        != re.sub(r"\s+", "", locate_title)
+                        else ""
+                    ),
                     inline_image_anchors=assets["anchors"],
                 )
                 hit = share._readback_drafts(12, assets["title"], require_image=True)
