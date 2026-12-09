@@ -34,12 +34,11 @@ sys.path.insert(0, str(OMNIPOST_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from conf import BASE_DIR  # noqa: E402
-from myUtils import preflight, publish_record  # noqa: E402
+from myUtils import content_lines, preflight, publish_record  # noqa: E402
 from myUtils.link_collector import collect_sync, _item_id_from_url  # noqa: E402
 import preflight_notify  # noqa: E402
 import failure_classify  # noqa: E402
 
-DEFAULT_MATERIAL_ROOT = OMNIPOST_DIR.parent / "河狸云蓝枢_自媒体物料包"
 DB_PATH = Path(BASE_DIR) / "db" / "database.db"
 RUN_LOG_DIR = OMNIPOST_DIR.parent / "logs"
 COMPLIANCE_NOTIFY_DIR = RUN_LOG_DIR / "compliance_notify"
@@ -741,7 +740,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="一稿五投统一发布入口")
     parser.add_argument("--episode", help="期数，如 15（--rule-check 时可省略）")
     parser.add_argument("--dir", help="直接指定该期文案目录（默认按 --episode 自动发现）")
-    parser.add_argument("--base", default=str(DEFAULT_MATERIAL_ROOT), help="物料包根目录")
+    parser.add_argument(
+        "--content-line", default="lanxu",
+        help="按期发布仅支持 lanxu；个人 IP 使用 publish_ai_share.py 或 publish_ai_share_longform.py",
+    )
+    parser.add_argument("--base", default=None, help="物料包根目录（默认取内容线配置的 material_root）")
     parser.add_argument("--platforms", default="auto", help="auto 或逗号分隔的平台类型，如 5,7,9,11")
     parser.add_argument("--count", type=int, default=5, help="auto 模式下随机抽取几个平台（不含固定的 2 个贴吧）")
     parser.add_argument("--seed", type=int, help="随机种子，便于复现")
@@ -796,6 +799,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.add_argument("--rule-check", action="store_true", help="仅校验合规规则是否可信，不加载素材/不发布")
     args = parser.parse_args(argv)
+
+    if args.content_line != "lanxu":
+        parser.error("按期发布仅支持 lanxu；个人 IP 请使用 publish_ai_share.py 或 publish_ai_share_longform.py")
+    if not args.base:
+        try:
+            args.base = str(content_lines.require_path(args.content_line, "material_root"))
+        except content_lines.ContentLineConfigError as exc:
+            print(f"❌ {exc}", file=sys.stderr)
+            return 2
 
     if args.toutiao_save_draft and args.toutiao_prepare_only:
         print("❌ --toutiao-save-draft 与 --toutiao-prepare-only 不能同时使用", file=sys.stderr)
@@ -886,6 +898,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     platform_title, body, ptype,
                     has_cover=bool(assets["cover"]),
                     inline_count=len(assets["inline"]),
+                    content_line=args.content_line,
                 )
             except ComplianceRuleError as exc:
                 print(f"❌ 合规规则不可信，终止离线预检: {exc}", file=sys.stderr)
@@ -1004,6 +1017,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 platform_title, body, ptype,
                 has_cover=bool(assets["cover"]),
                 inline_count=len(assets["inline"]),
+                content_line=args.content_line,
             )
         except ComplianceRuleError as exc:
             # 规则本身不可信：整批终止，不逐平台尝试发布

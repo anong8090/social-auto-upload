@@ -38,3 +38,4 @@ include = ["uploader*", "utils*", "myUtils*"]
 
 [tool.setuptools.package-data]
 utils = ["stealth.min.js"]
+myUtils = ["content_lines.json"]

@@ -27,7 +27,7 @@ OMNIPOST_DIR = Path(__file__).resolve().parent.parent
 import sys
 sys.path.insert(0, str(OMNIPOST_DIR))
 
-from myUtils import preflight  # noqa: E402
+from myUtils import content_lines, preflight  # noqa: E402
 
 # ============================================================ 动态违规词库加载（fail-closed、只读观察词）
 
@@ -194,6 +194,7 @@ def compliance_check(
     *,
     has_cover: bool,
     inline_count: int = 0,
+    content_line: Optional[str] = None,
 ) -> Dict[str, Any]:
     """返回结构化合规结果。
 
@@ -228,6 +229,18 @@ def compliance_check(
             "matched_suspicious": [],
         }
 
+    # 0b) 内容线配置不可信时同样 fail-closed：额外禁用词缺失不能当作没有
+    try:
+        extra_banned = content_lines.extra_banned_terms(content_line)
+    except content_lines.ContentLineConfigError as exc:
+        return {
+            "passed": False,
+            "problems": [f"内容线配置不可信: {exc}"],
+            "warnings": ["内容线配置装载失败，本轮禁止发布；修复后重跑"],
+            "matched_banned": [],
+            "matched_suspicious": [],
+        }
+
     # 1) 标题长度红线
     low, high = preflight.TITLE_LIMITS.get(platform_type, (1, 2000))
     title_len = len(title or "")
@@ -247,7 +260,7 @@ def compliance_check(
 
     # 3) 零容忍违规词（通用高危 + 平台专用）
     text = f"{title}\n{body}"
-    banned_hits = [w for w in BANNED_WORDS if w in text]
+    banned_hits = [w for w in (*BANNED_WORDS, *extra_banned) if w in text]
     # 「第一」只在绝对化宣传语境拦截（如「行业第一」「第一品牌」）；
     # 「第一天 / 第一步 / 第一笔」是序数词，放行。
     banned_hits.extend(preflight.absolute_first_hits(text))

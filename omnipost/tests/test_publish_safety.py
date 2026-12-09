@@ -732,13 +732,17 @@ def test_ai_share_xhs_readback_regressions():
 
 
 def test_ai_share_content_line_is_draft_only_and_brand_free():
-    """独立内容线：只存草稿、只走 1/12、不提蓝枢，且不改主线封禁表。"""
+    """独立内容线：只存草稿、只走 1/7/12、不提蓝枢，且不改主线封禁表。"""
     source = (OMNIPOST_DIR / "scripts/publish_ai_share.py").read_text(encoding="utf-8")
-    assert "ALLOWED_PLATFORMS = (1, 12)" in source, "独立内容线只允许小红书 + 公众号"
+    assert "ALLOWED_PLATFORMS = (1, 7, 12)" in source, "独立内容线只允许小红书、头条和公众号"
     assert 'for forbidden in ("--publish", "--no-draft", "--direct")' in source
-    assert "is_draft=True" in source, "两个平台都必须强制存草稿"
-    assert "BRAND_EXCLUSIONS" in source and '"蓝枢"' in source, (
-        "必须校验正文不出现蓝枢"
+    assert "is_draft=True" in source, "草稿调用必须显式传入草稿模式"
+    from myUtils import content_lines
+    assert 'BRAND_EXCLUSIONS = content_lines.forbidden_brand_terms("personal")' in source, (
+        "个人 IP 的品牌排除词必须来自内容线配置"
+    )
+    assert "蓝枢" in content_lines.forbidden_brand_terms("personal"), (
+        "个人 IP 内容线必须校验正文不出现蓝枢"
     )
     assert "_readback_drafts" in source, "存完草稿必须回读核验"
     assert "_wechat_token" in source, "公众号草稿箱回读必须从后台链接取当前 token"
@@ -749,7 +753,7 @@ def test_ai_share_content_line_is_draft_only_and_brand_free():
     from myUtils import preflight
     assert 1 in preflight.BANNED_PLATFORMS, "主线必须继续硬拦截小红书"
     assert 1 not in preflight.DEFAULT_POOL, "主线随机 5 平台池不得含小红书"
-    print("✅ 独立内容线：只存草稿 + 只走 1/12 + 不提蓝枢 + 主线封禁不受影响")
+    print("✅ 独立内容线：只存草稿 + 只走 1/7/12 + 不提蓝枢 + 主线封禁不受影响")
 
 
 def test_ai_share_personal_ip_is_concise_daily_and_not_mainline_repost():

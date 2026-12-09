@@ -40,7 +40,7 @@ author: "Agent"
 - 路径前缀: /open-apis/bot/v2/hook/
 
 ### 依据与引用
-- AUTOMATION_ROADMAP.md 第 1 件
+- docs/AUTOMATION_ROADMAP.md 第 1 件
 - AGENTS.md 第四节（统一发布入口、预检复用）
 - REVIEW.md A1（选台预检项）
 

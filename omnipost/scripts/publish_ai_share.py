@@ -57,18 +57,19 @@ OMNIPOST_DIR = Path(__file__).resolve().parent.parent
 PROJECT_DIR = OMNIPOST_DIR.parent
 sys.path.insert(0, str(OMNIPOST_DIR))
 
+from myUtils import content_lines  # noqa: E402
 from myUtils import postVideo  # noqa: E402
 from myUtils import preflight  # noqa: E402
 from scripts import compliance_check as cc  # noqa: E402
 
-MATERIAL_ROOT = PROJECT_DIR / "河狸云蓝枢_自媒体物料包" / "AI能力分享内容线"
+MATERIAL_ROOT = content_lines.require_path("personal", "material_root") / "AI能力分享内容线"
 CONTENT_LINE = "河狸云AI能力分享（个人IP）"
 ALLOWED_PLATFORMS = (1, 7, 12)  # 小红书 / 今日头条 / 微信公众号
 PLATFORM_LABELS = {1: "小红书", 7: "今日头条", 12: "微信公众号"}
 
 # 独立内容线独有的红线：正文/标题不得出现「蓝枢」及其产品名。
 # 用户明确要求「不指定蓝枢」，这里在零容忍词之外单独加一道闸门。
-BRAND_EXCLUSIONS = ("蓝枢", "Planora", "河狸云·蓝枢")
+BRAND_EXCLUSIONS = content_lines.forbidden_brand_terms("personal")
 
 # 小红书标题 20 字、头条 30 字、公众号 64 字
 TITLE_LIMITS = {1: (1, 20), 7: (1, 30), 12: (1, 64)}
@@ -86,8 +87,8 @@ SENTENCE_SIMILARITY_LIMIT = 0.84
 MIN_COMPARE_SENTENCE_CHARS = 14
 
 # 个人 IP 不得复用蓝枢主线物料；目录名是历史约定，不靠文件名猜。
-MAINLINE_MATERIAL_MARKERS = ("图片素材", "文案合集", "品牌标准资产")
-MAINLINE_TEXT_ROOT = PROJECT_DIR / "河狸云蓝枢_自媒体物料包" / "文案合集"
+MAINLINE_MATERIAL_MARKERS = content_lines.forbidden_material_markers("personal")
+MAINLINE_TEXT_ROOT = content_lines.require_path("lanxu", "material_root") / "文案合集"
 CONTENT_LINE_ROOT_NAME = "AI能力分享内容线"
 PUBLISHED_LOG = PROJECT_DIR / "logs" / "ai_share_published.json"
 
@@ -342,7 +343,7 @@ def precheck(day_dir: Path, platforms: List[int]) -> Dict[str, Any]:
     for word in BRAND_EXCLUSIONS:
         if word in text:
             problems.append(f"个人 IP 内容线禁止出现「{word}」（不指定蓝枢）")
-    for word in cc.BANNED_WORDS:
+    for word in (*cc.BANNED_WORDS, *content_lines.extra_banned_terms("personal")):
         if word in text:
             problems.append(f"命中零容忍词：{word}")
 

@@ -16,7 +16,7 @@ from typing import Dict, List, Optional, Tuple
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 MATERIAL_ROOT = PROJECT_DIR / "河狸云蓝枢_自媒体物料包" / "AI能力分享内容线"
-DEFAULT_REGISTRY = PROJECT_DIR / "PERSONAL_IP_TOPICS.md"
+DEFAULT_REGISTRY = PROJECT_DIR / "docs" / "personal-ip" / "PERSONAL_IP_TOPICS.md"
 
 HEADER = ["日期", "标题", "一句话判断", "支柱", "层级", "状态", "目录", "平台链接"]
 STATUSES = ("未写", "已写", "已存草稿", "已发布", "作废")
