@@ -18,8 +18,8 @@ from typing import Dict, List, Optional
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 MATERIAL_ROOT = PROJECT_DIR / "河狸云蓝枢_自媒体物料包" / "AI能力分享内容线"
-DEFAULT_REGISTRY = PROJECT_DIR / "PERSONAL_IP_TOPICS.md"
-DEFAULT_SEQUENCE = PROJECT_DIR / "PERSONAL_IP_SEQUENCE.md"
+DEFAULT_REGISTRY = PROJECT_DIR / "docs" / "personal-ip" / "PERSONAL_IP_TOPICS.md"
+DEFAULT_SEQUENCE = PROJECT_DIR / "docs" / "personal-ip" / "PERSONAL_IP_SEQUENCE.md"
 LOGS_DIR = PROJECT_DIR / "logs"
 
 DATE_DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:[_-].*)?$")

@@ -46,7 +46,7 @@ from myUtils.effect_stats import (  # noqa: E402
 from myUtils.preflight import get_account, resolve_cookie_path  # noqa: E402
 
 DB_PATH = Path(BASE_DIR) / "db" / "database.db"
-TOPICS_PATH = PROJECT_DIR / "PERSONAL_IP_TOPICS.md"
+TOPICS_PATH = PROJECT_DIR / "docs" / "personal-ip" / "PERSONAL_IP_TOPICS.md"
 LOG_DIR = PROJECT_DIR / "logs" / "effect_stats"
 UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "

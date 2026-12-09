@@ -737,8 +737,12 @@ def test_ai_share_content_line_is_draft_only_and_brand_free():
     assert "ALLOWED_PLATFORMS = (1, 12)" in source, "独立内容线只允许小红书 + 公众号"
     assert 'for forbidden in ("--publish", "--no-draft", "--direct")' in source
     assert "is_draft=True" in source, "两个平台都必须强制存草稿"
-    assert "BRAND_EXCLUSIONS" in source and '"蓝枢"' in source, (
-        "必须校验正文不出现蓝枢"
+    from myUtils import content_lines
+    assert 'BRAND_EXCLUSIONS = content_lines.forbidden_brand_terms("personal")' in source, (
+        "个人 IP 的品牌排除词必须来自内容线配置"
+    )
+    assert "蓝枢" in content_lines.forbidden_brand_terms("personal"), (
+        "个人 IP 内容线必须校验正文不出现蓝枢"
     )
     assert "_readback_drafts" in source, "存完草稿必须回读核验"
     assert "_wechat_token" in source, "公众号草稿箱回读必须从后台链接取当前 token"

@@ -1,0 +1,27 @@
+{
+  "default": "lanxu",
+  "lines": {
+    "lanxu": {
+      "label": "河狸云·蓝枢",
+      "material_root": "河狸云蓝枢_自媒体物料包",
+      "brand_assets": "河狸云蓝枢_自媒体物料包/品牌标准资产",
+      "logo": "河狸云蓝枢_自媒体物料包/品牌标准资产/official_logo_transparent.png",
+      "shots": "河狸云蓝枢_自媒体物料包/图片素材/产品真实界面截图",
+      "visual_theme": "mainline",
+      "extra_banned_terms": [],
+      "forbidden_brand_terms": [],
+      "forbidden_material_markers": []
+    },
+    "personal": {
+      "label": "个人 IP",
+      "material_root": "河狸云蓝枢_自媒体物料包",
+      "brand_assets": "",
+      "logo": "",
+      "shots": "",
+      "visual_theme": "personal",
+      "extra_banned_terms": [],
+      "forbidden_brand_terms": ["蓝枢", "Planora", "河狸云·蓝枢"],
+      "forbidden_material_markers": ["图片素材", "文案合集", "品牌标准资产"]
+    }
+  }
+}

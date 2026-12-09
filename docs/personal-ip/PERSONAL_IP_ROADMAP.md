@@ -2,11 +2,11 @@
 
 > 版本：2026-11-23
 >
-> 依据：`个人IP规划与口径.md`（定版）、`personal-ip-ai-content` v2.2、`AGENTS.md` 第五节、`AUTOMATION_ROADMAP.md`
+> 依据：`个人IP规划与口径.md`（定版）、`personal-ip-ai-content` v2.2、`AGENTS.md` 第五节、`docs/AUTOMATION_ROADMAP.md`
 >
 > 定位：把个人 IP 规划中**能由本项目承接**的部分，拆成可执行、可验收的开发项。个人 IP 独立线不进蓝枢主线随机池、不回填主线台账、只存草稿。
 >
-> 位置：本文件放在代码仓根目录（`PERSONAL_IP_ROADMAP.md`）；`河狸云蓝枢_自媒体物料包/` 已被 `.gitignore` 忽略，规划、待办与代码类文档不要放进去。
+> 位置：`docs/personal-ip/PERSONAL_IP_ROADMAP.md`；`河狸云蓝枢_自媒体物料包/` 已被 `.gitignore` 忽略，规划、待办与代码类文档不要放进去。2026-12-09 起个人 IP 文档从仓库根迁入 `docs/personal-ip/`，正文中「仓库根目录」的旧提法按本目录理解。
 
 ---
 
@@ -201,7 +201,7 @@
 **开发步骤**
 
 1. 建目录，`99_内部素材/素材索引.md` 只记录可引用位置：
-   - `AUTOMATION_ROADMAP.md` 第 1~4 件的总纲；
+   - `docs/AUTOMATION_ROADMAP.md` 第 1~4 件的总纲；
    - `omnipost/scripts/.autoloop/account-preflight-readonly.md` 的边界与验收方法；
    - `logs/preflight/runs.jsonl` 的字段口径（只写字段名，不贴真实值）。
 2. 写公开稿时只取以下可公开内容：

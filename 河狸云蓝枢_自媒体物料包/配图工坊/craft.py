@@ -11,14 +11,22 @@ from __future__ import annotations
 
 import random
 import re
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
-MATERIAL = ROOT / "河狸云蓝枢_自媒体物料包"
-LOGO = MATERIAL / "品牌标准资产" / "official_logo_transparent.png"
-SHOTS = MATERIAL / "图片素材" / "产品真实界面截图"
+OMNIPOST_DIR = ROOT / "omnipost"
+if str(OMNIPOST_DIR) not in sys.path:
+    sys.path.insert(0, str(OMNIPOST_DIR))
+
+from myUtils import content_lines  # noqa: E402
+
+_LINE = content_lines.default_line_id()
+MATERIAL = content_lines.require_path(_LINE, "material_root")
+LOGO = content_lines.require_path(_LINE, "logo")
+SHOTS = content_lines.require_path(_LINE, "shots")
 
 SIZES = {"16x9": (1920, 1080), "3x4": (1080, 1440), "cover": (2160, 920)}
 
@@ -107,8 +115,9 @@ def font(size: int, weight: str = "semibold") -> ImageFont.FreeTypeFont:
 def reject_copy(text: str, line: str) -> None:
     if any(word in text for word in BANNED) or re.search(r"第\s*\d+\s*期", text):
         raise SystemExit(f"配图文字含内部标签：{text}")
-    if line == "personal" and any(word in text for word in ("蓝枢", "Planora")):
-        raise SystemExit(f"个人 IP 配图不能出现品牌专名：{text}")
+    forbidden = content_lines.forbidden_brand_terms_for_theme(line)
+    if forbidden and any(word in text for word in forbidden):
+        raise SystemExit(f"{line} 内容线配图不能出现品牌专名：{text}")
 
 
 def backdrop(width: int, height: int, seed: int = 7, tone: int = 0) -> Image.Image:
