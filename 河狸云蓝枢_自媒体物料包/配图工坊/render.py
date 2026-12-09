@@ -6,7 +6,7 @@
   python3 河狸云蓝枢_自媒体物料包/配图工坊/render.py 规格.json
 
 规格：
-  line: personal 或 mainline
+  line: 内容线 ID（旧规格 mainline 对应 lanxu），版式读 visual_theme
   out: 输出目录
   images: 每张图一个对象
     file, size(16x9|3x4), layout(cards|split|rows|cover|statement|compare|path
@@ -55,6 +55,7 @@ from craft import (
     WHITE,
     Board,
     check_palette,
+    content_lines,
     reject_copy,
 )
 
@@ -797,11 +798,22 @@ def _build_preview(image_paths: list[Path], out_dir: Path) -> Path:
     return preview_path
 
 
-def _draw_panel(panel: dict, line: str, seed: int, tone: int) -> Board:
+def _render_line(spec: dict) -> tuple[str, str]:
+    line = spec.get("line")
+    if not line:
+        raise SystemExit("配图规格缺少 line")
+    config = content_lines.get_content_line("lanxu" if line == "mainline" else line)
+    theme = config.get("visual_theme")
+    if theme not in {"personal", "mainline"}:
+        raise SystemExit(f"不支持的配图版式主题：{theme}")
+    return config["id"], theme
+
+
+def _draw_panel(panel: dict, line: str, seed: int, tone: int, content_line: str) -> Board:
     layout = panel["layout"]
     if layout not in LAYOUTS:
         raise SystemExit(f"未知布局 {layout}")
-    board = Board(panel.get("size", "16x9"), seed=seed, tone=tone)
+    board = Board(panel.get("size", "16x9"), seed=seed, tone=tone, content_line=content_line)
     if layout == "cover":
         draw_cover(board, panel, line)
     else:
@@ -828,9 +840,7 @@ def render_episode(spec: dict, check_only: bool = False,
     版式先按数据形状推断，其次按标题里的关系词打分，最后才随机；
     不再从版式池里无放回乱抽。
     """
-    line = spec.get("line")
-    if line not in {"personal", "mainline"}:
-        raise SystemExit("line 只能是 personal 或 mainline")
+    content_line, line = _render_line(spec)
     if line != "personal":
         raise SystemExit("render_episode 仅支持 personal 线")
 
@@ -874,8 +884,8 @@ def render_episode(spec: dict, check_only: bool = False,
         cover.setdefault("layout", "article_cover")
         cover.setdefault("kicker", theme)
         cover.setdefault("file", f"00_封面_2.35x1_{theme[:20]}.png".replace(" ", "_"))
-        reject_copy(collect_text(spec, cover), line)
-        cover_board = Board("cover", seed=base_seed + 1, tone=(base_seed + 1) % 3)
+        reject_copy(collect_text(spec, cover), content_line)
+        cover_board = Board("cover", seed=base_seed + 1, tone=(base_seed + 1) % 3, content_line=content_line)
         draw_article_cover(cover_board, cover)
         if check_only:
             cover_board.check_text_overlaps()
@@ -886,8 +896,8 @@ def render_episode(spec: dict, check_only: bool = False,
     # 4. 逐张渲染正文配图
     written = []
     for index, panel in enumerate(panels, 1):
-        reject_copy(collect_text(spec, panel), line)
-        board = _draw_panel(panel, line, base_seed + 11 + 7 * index, (base_seed + index) % 3)
+        reject_copy(collect_text(spec, panel), content_line)
+        board = _draw_panel(panel, line, base_seed + 11 + 7 * index, (base_seed + index) % 3, content_line)
         if check_only:
             board.check_text_overlaps()
             continue
@@ -928,9 +938,7 @@ def render_episode(spec: dict, check_only: bool = False,
 
 def render_spec_dict(spec: dict, base_dir: Path, check_only: bool = False,
                      out_override: str | None = None) -> list[Path]:
-    line = spec.get("line")
-    if line not in {"personal", "mainline"}:
-        raise SystemExit("line 只能是 personal 或 mainline")
+    content_line, line = _render_line(spec)
     check_palette()
     out = Path(out_override or spec["out"])
     if not out.is_absolute():
@@ -939,12 +947,12 @@ def render_spec_dict(spec: dict, base_dir: Path, check_only: bool = False,
         out.mkdir(parents=True, exist_ok=True)
     written = []
     for index, image in enumerate(spec["images"], 1):
-        reject_copy(collect_text(spec, image), line)
+        reject_copy(collect_text(spec, image), content_line)
         layout = image.get("layout")
         if layout not in LAYOUTS:
             raise SystemExit(f"未知布局 {layout}")
         seed = seed_for(f"{spec.get('theme', '')}:{image.get('file', '')}:{index}", 3)
-        board = Board(image.get("size", "16x9"), seed=seed, tone=seed % 3)
+        board = Board(image.get("size", "16x9"), seed=seed, tone=seed % 3, content_line=content_line)
         if layout == "cover":
             draw_cover(board, image, line)
         else:

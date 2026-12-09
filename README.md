@@ -28,7 +28,7 @@ market_for_team/
 ├── stop.command / stop.bat    # 🛑 一键关闭项目
 ├── login_*.py                 # 🔐 各平台账号登录/绑定辅助脚本（搜狐、微博、公众号、网易、企鹅号、大鱼、贴吧等）
 ├── omnipost/                  # ⚙️ 分发引擎核心（后台 API、数据库与前端构建产物）
-│   ├── config/content_lines.json   # 🧩 内容线配置：品牌资产、视觉主题、额外禁用词
+│   ├── myUtils/content_lines.json   # 🧩 内容线配置：品牌资产、视觉主题、额外禁用词
 │   └── scripts/publish_episode.py  # 📣 统一发布入口：预检 → 随机抽 5 台 → 发布 → 入库 → 汇总
 ├── legacy_scripts/            # 🗄️ 历史一次性脚本归档（archive/ 旧产物、debug/ 调试脚本，不再新增）
 ├── logs/                      # 🖼️ 发布核验截图与运行日志

@@ -2,7 +2,7 @@
 """内容线配置：品牌资产、视觉主题与额外禁用词按内容线隔离。
 
 平台通用能力（上传器、合规机制、台账）不在这里；这里只放内容线之间的差异。
-配置文件：``omnipost/config/content_lines.json``，路径字段相对项目根目录。
+配置文件：``omnipost/myUtils/content_lines.json``，路径字段相对项目根目录。
 
 约束：
 - 配置缺失或非法时抛 ``ContentLineConfigError``，调用方应拦截发布，不静默降级；
@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-CONFIG_PATH = Path(__file__).resolve().parents[1] / "config" / "content_lines.json"
+CONFIG_PATH = Path(__file__).with_name("content_lines.json")
 
 
 class ContentLineConfigError(RuntimeError):
@@ -59,16 +59,6 @@ def get_content_line(line_id: Optional[str] = None) -> Dict[str, Any]:
     return merged
 
 
-def line_by_theme(theme: str) -> Dict[str, Any]:
-    """按视觉主题（mainline / personal）反查内容线。"""
-    for line_id, config in _load()["lines"].items():
-        if config.get("visual_theme") == theme:
-            merged = dict(config)
-            merged["id"] = line_id
-            return merged
-    raise ContentLineConfigError(f"没有视觉主题为 {theme!r} 的内容线")
-
-
 def resolve_path(line_id: Optional[str], field: str) -> Optional[Path]:
     """解析内容线里的路径字段；相对路径按项目根展开。未配置返回 None。"""
     value = get_content_line(line_id).get(field)
@@ -91,10 +81,6 @@ def extra_banned_terms(line_id: Optional[str] = None) -> Tuple[str, ...]:
 
 def forbidden_brand_terms(line_id: Optional[str] = None) -> Tuple[str, ...]:
     return tuple(get_content_line(line_id).get("forbidden_brand_terms") or ())
-
-
-def forbidden_brand_terms_for_theme(theme: str) -> Tuple[str, ...]:
-    return tuple(line_by_theme(theme).get("forbidden_brand_terms") or ())
 
 
 def forbidden_material_markers(line_id: Optional[str] = None) -> Tuple[str, ...]:

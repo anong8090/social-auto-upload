@@ -343,7 +343,7 @@ def precheck(day_dir: Path, platforms: List[int]) -> Dict[str, Any]:
     for word in BRAND_EXCLUSIONS:
         if word in text:
             problems.append(f"个人 IP 内容线禁止出现「{word}」（不指定蓝枢）")
-    for word in cc.BANNED_WORDS:
+    for word in (*cc.BANNED_WORDS, *content_lines.extra_banned_terms("personal")):
         if word in text:
             problems.append(f"命中零容忍词：{word}")
 

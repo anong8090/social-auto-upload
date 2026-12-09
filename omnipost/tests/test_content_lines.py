@@ -36,7 +36,6 @@ def test_lanxu_paths_unchanged():
 def test_personal_forbids_mainline_brand_terms():
     terms = content_lines.forbidden_brand_terms("personal")
     assert "蓝枢" in terms
-    assert content_lines.forbidden_brand_terms_for_theme("personal") == terms
 
 
 def test_unknown_line_raises():
@@ -71,3 +70,75 @@ def test_broken_config_fails_closed(monkeypatch, tmp_path):
     )
     assert result["passed"] is False
     assert any("内容线配置不可信" in problem for problem in result["problems"])
+
+
+@pytest.mark.parametrize("line", ["personal", "second-brand"])
+def test_episode_rejects_other_lines_before_loading_materials(line, tmp_path):
+    import subprocess
+
+    result = subprocess.run(
+        [sys.executable, str(OMNIPOST_DIR / "scripts/publish_episode.py"),
+         "--episode", "38", "--content-line", line, "--base", str(tmp_path),
+         "--platforms", "9", "--check-only"],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 2
+    assert "按期发布仅支持 lanxu" in result.stderr
+
+
+def test_personal_prechecks_apply_line_terms(monkeypatch, tmp_path):
+    from scripts import publish_ai_share as short, publish_ai_share_longform as long
+    from scripts import check_argument_overlap
+
+    monkeypatch.setitem(content_lines._load()["lines"]["personal"],
+                        "extra_banned_terms", ["示例禁词"])
+    monkeypatch.setattr(check_argument_overlap, "analyze_all", lambda: [])
+    day = tmp_path / "AI能力分享内容线" / "2026-01-01"
+    day.mkdir(parents=True)
+    (day / "内容.md").write_text("# 示例禁词\n" + "现场需要核对原始凭证。" * 22, encoding="utf-8")
+    (day / "图.png").write_bytes(b"test")
+    with pytest.raises(ValueError, match="零容忍词：示例禁词"):
+        short.precheck(day, [12])
+    assert any("示例禁词" in e for e in long.check_content(day, 1, [12])["errors"])
+
+
+def test_wechat_formatted_body_obeys_personal_terms(monkeypatch, tmp_path):
+    from scripts import publish_ai_share_longform as long, check_argument_overlap
+
+    monkeypatch.setattr(check_argument_overlap, "analyze_all", lambda: [])
+    monkeypatch.setitem(content_lines._load()["lines"]["personal"],
+                        "extra_banned_terms", ["示例禁词"])
+    (tmp_path / "内容.md").write_text("# 标题\n正文", encoding="utf-8")
+    (tmp_path / "正文排版.html").write_text("<p>示例<b>禁词</b></p>", encoding="utf-8")
+    errors = long.check_content(tmp_path, 1, [12])["errors"]
+    assert any("示例禁词" in e for e in errors)
+
+
+def test_shared_theme_uses_selected_brand(monkeypatch, tmp_path):
+    from PIL import Image
+
+    workshop = content_lines.PROJECT_ROOT / "河狸云蓝枢_自媒体物料包" / "配图工坊"
+    monkeypatch.syspath_prepend(str(workshop))
+    import render
+
+    lines = content_lines._load()["lines"]
+    for brand, color in [("alpha", "red"), ("beta", "blue")]:
+        assets = tmp_path / brand
+        assets.mkdir()
+        for name in ["logo.png", "shot.png"]:
+            Image.new("RGB", (72, 72), color).save(assets / name)
+        monkeypatch.setitem(lines, brand, {
+            "visual_theme": "mainline", "logo": str(assets / "logo.png"),
+            "shots": str(assets), "forbidden_brand_terms": [brand + "内部"],
+        })
+        spec = json.loads((workshop / "样例-主线.json").read_text(encoding="utf-8"))
+        spec.update(line=brand, out=brand)
+        spec["images"][0]["shot"] = "shot.png"
+        path, = render.render_spec_dict(spec, tmp_path)
+        with Image.open(path) as image:
+            expected = Image.new("RGB", (1, 1), color).getpixel((0, 0))
+            assert image.getpixel((120, 60))[:3] == expected
+            assert image.getpixel((1400, 500))[:3] == expected
+        spec["images"][0]["title"] = brand + "内部"
+        with pytest.raises(SystemExit, match="命中禁用词"):
+            render.render_spec_dict(spec, tmp_path, check_only=True)

@@ -39,7 +39,6 @@ from myUtils.link_collector import collect_sync, _item_id_from_url  # noqa: E402
 import preflight_notify  # noqa: E402
 import failure_classify  # noqa: E402
 
-DEFAULT_MATERIAL_ROOT = content_lines.require_path(None, "material_root")
 DB_PATH = Path(BASE_DIR) / "db" / "database.db"
 RUN_LOG_DIR = OMNIPOST_DIR.parent / "logs"
 COMPLIANCE_NOTIFY_DIR = RUN_LOG_DIR / "compliance_notify"
@@ -742,8 +741,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--episode", help="期数，如 15（--rule-check 时可省略）")
     parser.add_argument("--dir", help="直接指定该期文案目录（默认按 --episode 自动发现）")
     parser.add_argument(
-        "--content-line", default=content_lines.default_line_id(),
-        help="内容线 id（默认 lanxu）；决定品牌资产、视觉主题与额外禁用词",
+        "--content-line", default="lanxu",
+        help="按期发布仅支持 lanxu；个人 IP 使用 publish_ai_share.py 或 publish_ai_share_longform.py",
     )
     parser.add_argument("--base", default=None, help="物料包根目录（默认取内容线配置的 material_root）")
     parser.add_argument("--platforms", default="auto", help="auto 或逗号分隔的平台类型，如 5,7,9,11")
@@ -801,6 +800,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--rule-check", action="store_true", help="仅校验合规规则是否可信，不加载素材/不发布")
     args = parser.parse_args(argv)
 
+    if args.content_line != "lanxu":
+        parser.error("按期发布仅支持 lanxu；个人 IP 请使用 publish_ai_share.py 或 publish_ai_share_longform.py")
     if not args.base:
         try:
             args.base = str(content_lines.require_path(args.content_line, "material_root"))

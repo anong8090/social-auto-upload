@@ -17,6 +17,7 @@ import re
 import shutil
 import sys
 from datetime import datetime
+from html.parser import HTMLParser
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
@@ -80,6 +81,15 @@ def collect_cover(day_dir: Path) -> Path | None:
     return covers[0] if covers else None
 
 
+class _ArticleText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts: list[str] = []
+
+    def handle_data(self, data: str):
+        self.parts.append(data)
+
+
 def check_content(day_dir: Path, min_chars: int, platforms: list[int]) -> dict:
     content = parse_content(day_dir)
     title, body = content["title"], content["body"]
@@ -96,12 +106,18 @@ def check_content(day_dir: Path, min_chars: int, platforms: list[int]) -> dict:
     if body_chars < min_chars:
         errors.append(f"正文 {body_chars} 个中文字符，长文至少要求 {min_chars}")
 
+    text = f"{title}\n{body}"
+    if 12 in platforms and content["html"]:
+        article = _ArticleText()
+        article.feed(content["html"])
+        article.close()
+        text += "\n" + "".join(article.parts)
     for word in share.BRAND_EXCLUSIONS:
-        if word in body:
-            errors.append(f"正文出现品牌排除词「{word}」")
-    for word in preflight.STATIC_BANNED_WORDS:
-        if word in body:
-            errors.append(f"正文出现项目零容忍词「{word}」")
+        if word in text:
+            errors.append(f"标题或正文出现品牌排除词「{word}」")
+    for word in (*preflight.STATIC_BANNED_WORDS, *share.content_lines.extra_banned_terms("personal")):
+        if word in text:
+            errors.append(f"标题或正文出现项目零容忍词「{word}」")
     for hit in preflight.absolute_first_hits(body):
         errors.append(f"正文出现绝对化用语「{hit}」")
     public_errors, public_warnings = share.check_public_level(body)
