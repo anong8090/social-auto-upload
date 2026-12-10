@@ -621,7 +621,7 @@ def test_sohu_upload_respects_global_headless_setting():
 def test_auto_pool_excludes_warned_sohu():
     """搜狐号被平台警告后，主线随机选台不得继续抽中它。"""
     source = (OMNIPOST_DIR / "scripts/publish_episode.py").read_text(encoding="utf-8")
-    assert "AUTO_PUBLISHABLE_PLATFORMS = (5, 9, 11, 15)" in source
+    assert "AUTO_PUBLISHABLE_PLATFORMS = (5, 11, 15)" in source
     assert "被平台警告" in source
     print("✅ 主线随机选台：已排除被警告的搜狐号")
 
@@ -634,7 +634,13 @@ def test_daily_tieba_pair_and_toutiao_stays_out_of_auto():
 
     from myUtils import publish_record as pr
 
-    assert pe.AUTO_PUBLISHABLE_PLATFORMS == (5, 9, 11, 15)
+    assert pe.AUTO_PUBLISHABLE_PLATFORMS == (5, 11, 15)
+    try:
+        pe.resolve_jobs(SimpleNamespace(platforms="5,9", force=True), "38")
+    except SystemExit as exc:
+        assert "知乎" in str(exc)
+    else:
+        raise AssertionError("显式指定知乎时必须拒绝整批任务")
     assert 7 not in pe.AUTO_PUBLISHABLE_PLATFORMS
     assert 10 not in pe.AUTO_PUBLISHABLE_PLATFORMS
     assert pe.default_tieba_bars() == ["建筑", "土木工程"]
@@ -693,11 +699,16 @@ def test_daily_tieba_pair_and_toutiao_stays_out_of_auto():
         one_bar = SimpleNamespace(platforms="10", count=5, seed=None, tieba_kw="建筑")
         assert pe.resolve_jobs(one_bar, "40") == [{"platform_type": 10, "tieba_kw": "建筑"}]
 
-        no_tieba = SimpleNamespace(platforms="5,9", count=5, seed=None, tieba_kw="")
-        assert [job["platform_type"] for job in pe.resolve_jobs(no_tieba, "40")] == [5, 9]
+        no_tieba = SimpleNamespace(platforms="5,11", count=5, seed=None, tieba_kw="")
+        assert [job["platform_type"] for job in pe.resolve_jobs(no_tieba, "40")] == [5, 11]
 
         toutiao = SimpleNamespace(platforms="7", count=5, seed=None, tieba_kw="")
-        assert pe.resolve_jobs(toutiao, "40") == [{"platform_type": 7, "tieba_kw": ""}]
+        try:
+            pe.resolve_jobs(toutiao, "40")
+        except SystemExit as exc:
+            assert "今日头条" in str(exc)
+        else:
+            raise AssertionError("头条不接受主线任务")
     finally:
         pe.preflight.pick_random_platforms = original_pick
         pe.publish_record.tieba_published_state = original_state

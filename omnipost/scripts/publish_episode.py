@@ -58,7 +58,7 @@ MANUAL_PACKAGE_PLATFORMS = ()
 #   只有 --toutiao-save-draft 才恢复 save=0，且不能与 --publish 同用。
 # 8 搜狐号于 2026-11-10 被平台警告，随机选台暂停使用。
 # 10 贴吧不占随机名额：每天固定追加 2 个吧，见 FIXED_TIEBA_BARS。
-AUTO_PUBLISHABLE_PLATFORMS = (5, 9, 11, 15)
+AUTO_PUBLISHABLE_PLATFORMS = (5, 11, 15)
 TOUTIAO_PLATFORM = 7
 TIEBA_PLATFORM = 10
 FIXED_TIEBA_BARS = ("建筑", "土木工程")
@@ -69,6 +69,7 @@ TIEBA_FALLBACK_BAR = "市政工程"
 # 2026-11-27 用户决定把公众号、小红书、今日头条一起做成个人 IP：
 # 头条（7）同样退出蓝枢主线，改由个人 IP 独立线存草稿。
 MAINLINE_FORBIDDEN_PLATFORMS = {
+    9: "知乎账号收到批量 AI 内容警告，暂停蓝枢主线投稿，请先核查受影响文章",
     12: "微信公众号仅用于个人 IP 独立线，禁止发布蓝枢主线内容",
     7: "今日头条已转为个人 IP 独立线（publish_ai_share.py），禁止发布蓝枢主线内容",
 }
@@ -683,7 +684,7 @@ def resolve_jobs(args, episode: str) -> List[Dict[str, Any]]:
         forbidden = [p for p in requested if p in MAINLINE_FORBIDDEN_PLATFORMS]
         if forbidden:
             reasons = "；".join(MAINLINE_FORBIDDEN_PLATFORMS[p] for p in forbidden)
-            raise SystemExit(f"❌ 主线平台硬拦截：{reasons}；请改用 publish_ai_share.py")
+            raise SystemExit(f"❌ 主线平台硬拦截：{reasons}")
         requested = [p for p in requested if p not in preflight.BANNED_PLATFORMS]
         bars = explicit_bars or default_tieba_bars()
         jobs: List[Dict[str, Any]] = []
@@ -703,7 +704,7 @@ def resolve_jobs(args, episode: str) -> List[Dict[str, Any]]:
         exclude=MANUAL_PACKAGE_PLATFORMS,
         seed=args.seed,
     )
-    # 随机池本身只有 4 个平台，默认 count=5 不应当成「账号没绑够」。
+    # 随机池的平台数量有限，默认 count=5 不应当成「账号没绑够」。
     # 只在池内账号未就绪、实际抽不满时提醒。
     expected = min(args.count, len(AUTO_PUBLISHABLE_PLATFORMS))
     if len(picked) < expected:
