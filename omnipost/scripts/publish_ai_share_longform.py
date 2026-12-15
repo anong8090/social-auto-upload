@@ -112,6 +112,8 @@ def check_content(day_dir: Path, min_chars: int, platforms: list[int]) -> dict:
         article.feed(content["html"])
         article.close()
         text += "\n" + "".join(article.parts)
+    if 12 in platforms and "![[" in text:
+        errors.append("公众号正文残留 Obsidian 附件引用 ![[…]]，请移除占位文字，按配图位置上传实图并回读预览")
     for word in share.BRAND_EXCLUSIONS:
         if word in text:
             errors.append(f"标题或正文出现品牌排除词「{word}」")
