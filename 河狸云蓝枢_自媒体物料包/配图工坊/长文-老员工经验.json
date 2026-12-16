@@ -1,0 +1,109 @@
+{
+ "line": "personal",
+ "out": "../AI能力分享内容线/长文-老员工经验",
+ "images": [
+  {
+   "file": "00_封面_2.35x1_离不开的人.png",
+   "size": "cover",
+   "layout": "article_cover",
+   "kicker": "企业AI落地",
+   "title": "离不开的人",
+   "motif": "gap",
+   "subtitle": "AI能接下他多少活"
+  },
+  {
+   "file": "01_16x9_两种结局.png",
+   "size": "16x9",
+   "layout": "split",
+   "relation": "比较",
+   "kicker": "同一句催促",
+   "title": "两种结局",
+   "footer": "差的不是回复速度，是一次重复补发",
+   "left": {
+    "title": "只看原订单",
+    "lines": [
+     "物流显示已签收",
+     "回复客户已签收",
+     "又补发一次"
+    ]
+   },
+   "center": {
+    "icon": "vs"
+   },
+   "right": {
+    "title": "先分清问的是哪件",
+    "lines": [
+     "查售后工单承诺",
+     "查补发单进度",
+     "未出库先找仓库"
+    ]
+   }
+  },
+  {
+   "file": "02_16x9_接下经验四步.png",
+   "size": "16x9",
+   "layout": "path",
+   "relation": "顺序",
+   "kicker": "经验怎么接下来",
+   "title": "从一个人到一群人",
+   "footer": "每一步都能单独验证",
+   "steps": [
+    {
+     "label": "跟岗",
+     "text": "拿相似业务追问",
+     "role": "context"
+    },
+    {
+     "label": "本体",
+     "text": "理清业务关系",
+     "role": "deep"
+    },
+    {
+     "label": "技能",
+     "text": "把查法写成Skill",
+     "role": "solution"
+    },
+    {
+     "label": "纠正",
+     "text": "改过的变考题",
+     "role": "action"
+    }
+   ]
+  },
+  {
+   "file": "03_16x9_每个人的变化.png",
+   "size": "16x9",
+   "layout": "matrix",
+   "relation": "并列",
+   "kicker": "接下来以后",
+   "title": "每个人看到的变化",
+   "footer": "前台快了后台返工多，就先停下",
+   "cells": [
+    {
+     "label": "新人",
+     "title": "第一次就处理对",
+     "line": "不用等老员工回来",
+     "color": "teal"
+    },
+    {
+     "label": "老员工",
+     "title": "不再解释第十遍",
+     "line": "时间留给复杂情况",
+     "color": "blue"
+    },
+    {
+     "label": "下游",
+     "title": "工单附好依据",
+     "line": "不用回头追问",
+     "color": "navy"
+    },
+    {
+     "label": "老板",
+     "title": "有人请假不停摆",
+     "line": "经验不跟一个人走",
+     "color": "orange"
+    }
+   ]
+  }
+ ]
+}
