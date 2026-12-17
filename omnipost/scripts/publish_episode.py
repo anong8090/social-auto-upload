@@ -56,9 +56,9 @@ MANUAL_PACKAGE_PLATFORMS = ()
 # 7 今日头条：2026-11-09 起 save=0 被账号级 7050 拒绝，退出自动选台。
 #   显式 --platforms 7 默认走代填（可见窗口填好，不发保存请求、不点发布）。
 #   只有 --toutiao-save-draft 才恢复 save=0，且不能与 --publish 同用。
-# 8 搜狐号于 2026-11-10 被平台警告，随机选台暂停使用。
 # 10 贴吧不占随机名额：每天固定追加 2 个吧，见 FIXED_TIEBA_BARS。
-AUTO_PUBLISHABLE_PLATFORMS = (5, 11, 15)
+# 8 搜狐号、9 知乎：2026-12-17 用户明确放回随机池，参与每日随机选台。
+AUTO_PUBLISHABLE_PLATFORMS = (5, 8, 9, 11, 15)
 TOUTIAO_PLATFORM = 7
 TIEBA_PLATFORM = 10
 FIXED_TIEBA_BARS = ("建筑", "土木工程")
@@ -69,7 +69,6 @@ TIEBA_FALLBACK_BAR = "市政工程"
 # 2026-11-27 用户决定把公众号、小红书、今日头条一起做成个人 IP：
 # 头条（7）同样退出蓝枢主线，改由个人 IP 独立线存草稿。
 MAINLINE_FORBIDDEN_PLATFORMS = {
-    9: "知乎账号收到批量 AI 内容警告，暂停蓝枢主线投稿，请先核查受影响文章",
     12: "微信公众号仅用于个人 IP 独立线，禁止发布蓝枢主线内容",
     7: "今日头条已转为个人 IP 独立线（publish_ai_share.py），禁止发布蓝枢主线内容",
 }

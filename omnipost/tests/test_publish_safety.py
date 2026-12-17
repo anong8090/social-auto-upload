@@ -618,12 +618,13 @@ def test_sohu_upload_respects_global_headless_setting():
     print("✅ 搜狐号：发文路径遵循全局无头配置")
 
 
-def test_auto_pool_excludes_warned_sohu():
-    """搜狐号被平台警告后，主线随机选台不得继续抽中它。"""
+def test_auto_pool_includes_sohu_and_zhihu():
+    """搜狐号、知乎已放回主线随机池（2026-12-17 用户明确）。"""
     source = (OMNIPOST_DIR / "scripts/publish_episode.py").read_text(encoding="utf-8")
-    assert "AUTO_PUBLISHABLE_PLATFORMS = (5, 11, 15)" in source
-    assert "被平台警告" in source
-    print("✅ 主线随机选台：已排除被警告的搜狐号")
+    assert "AUTO_PUBLISHABLE_PLATFORMS = (5, 8, 9, 11, 15)" in source
+    assert 8 in pe.AUTO_PUBLISHABLE_PLATFORMS
+    assert 9 in pe.AUTO_PUBLISHABLE_PLATFORMS
+    print("✅ 主线随机选台：搜狐号、知乎已放回候选池")
 
 
 def test_daily_tieba_pair_and_toutiao_stays_out_of_auto():
@@ -634,13 +635,10 @@ def test_daily_tieba_pair_and_toutiao_stays_out_of_auto():
 
     from myUtils import publish_record as pr
 
-    assert pe.AUTO_PUBLISHABLE_PLATFORMS == (5, 11, 15)
-    try:
-        pe.resolve_jobs(SimpleNamespace(platforms="5,9", force=True), "38")
-    except SystemExit as exc:
-        assert "知乎" in str(exc)
-    else:
-        raise AssertionError("显式指定知乎时必须拒绝整批任务")
+    assert pe.AUTO_PUBLISHABLE_PLATFORMS == (5, 8, 9, 11, 15)
+    # 知乎、搜狐已放回主线：显式指定应正常放行，不再被硬拦截。
+    zhihu_jobs = pe.resolve_jobs(SimpleNamespace(platforms="9", force=True), "38")
+    assert [job["platform_type"] for job in zhihu_jobs] == [9]
     assert 7 not in pe.AUTO_PUBLISHABLE_PLATFORMS
     assert 10 not in pe.AUTO_PUBLISHABLE_PLATFORMS
     assert pe.default_tieba_bars() == ["建筑", "土木工程"]
@@ -880,7 +878,7 @@ def main():
     test_draft_is_default_and_zhihu_is_exception()
     test_sohu_ai_declaration_wording_matches_page()
     test_sohu_upload_respects_global_headless_setting()
-    test_auto_pool_excludes_warned_sohu()
+    test_auto_pool_includes_sohu_and_zhihu()
     test_daily_tieba_pair_and_toutiao_stays_out_of_auto()
     test_link_collector_item_id_and_public_guard()
     test_qiehao_title_match_exact()
