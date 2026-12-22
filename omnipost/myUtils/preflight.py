@@ -15,9 +15,8 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 # 永久封禁平台：代码层硬拦截，任何入口都不得放行
-BANNED_PLATFORMS: Dict[int, str] = {
-    1: "小红书账号已封禁，禁止发布（AGENTS.md 铁律）",
-}
+# 2026-12-22 用户明确：小红书账号已恢复，解除封禁拦截（type=1 移出名单）。
+BANNED_PLATFORMS: Dict[int, str] = {}
 
 PLATFORM_NAMES = {
     1: "小红书",
@@ -204,7 +203,7 @@ def pick_random_platforms(
     db_path: Path,
     base_dir: Path,
     *,
-    count: int = 5,
+    count: int = 3,
     pool: Sequence[int] = DEFAULT_POOL,
     exclude: Iterable[int] = (),
     seed: Optional[int] = None,

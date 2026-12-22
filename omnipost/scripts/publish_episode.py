@@ -8,7 +8,7 @@
 - 每平台独立执行，单个失败不影响其余；
 - 成功/失败都写入 publish_history（含期数、选题、公开链接、贴吧吧名）；
 - 按「期数 + 平台」幂等；贴吧按「期数 + 吧名」幂等，已成功发布过的默认跳过；
-- 今日头条不进自动选台。显式指定时默认只代填，不自动存草稿、不点发布。
+- 通用内容线按期随机选台；今日头条已按 2026-12-22 用户决定回到通用随机池。
 
 用法示例：
     python scripts/publish_episode.py --episode 15 --seed 20261105
@@ -48,29 +48,26 @@ LONG_FORM_PLATFORMS = (5, 7, 8, 9, 12, 13, 14, 15)
 SHORT_FORM_PLATFORMS = (10, 11)
 
 # 禁止自动化操作浏览器的平台：只产出「待发内容包」，由人工到后台发布。
-# 头条不进这个名单：它仍会打开可见编辑页，但默认只代填，不自动存草稿。
+# 头条已在通用随机池：默认走代填，不进这个名单。
 MANUAL_PACKAGE_PLATFORMS = ()
 
-# auto 选台只从「发布链路已实测打通、且能采集公开链接」的平台池中抽取。
-# 12 微信公众号、13 网易号、14 大鱼号的登录/发布链路尚未完成 E2E 验证。
-# 7 今日头条：2026-11-09 起 save=0 被账号级 7050 拒绝，退出自动选台。
-#   显式 --platforms 7 默认走代填（可见窗口填好，不发保存请求、不点发布）。
-#   只有 --toutiao-save-draft 才恢复 save=0，且不能与 --publish 同用。
+# auto 选台从「账号已绑定且 cookie 就绪」的平台中抽取；运行期由 pick_random_platforms
+# 再做账号预检，网易号(13)未绑定账号时自然不会被抽中，绑号后自动参与。
+# 2026-12-22 用户决定：今日头条(7)、大鱼号(14)、网易号(13)都进通用随机池，
+# 按真实失败记录处理，不再以个人 IP 专属/未 E2E 为由提前排除；
+# 微博(11)仍按无草稿入口例外直接发布。
 # 10 贴吧不占随机名额：每天固定追加 2 个吧，见 FIXED_TIEBA_BARS。
-# 8 搜狐号、9 知乎：2026-12-17 用户明确放回随机池，参与每日随机选台。
-AUTO_PUBLISHABLE_PLATFORMS = (5, 8, 9, 11, 15)
+# 12 微信公众号保留个人 IP 独立线专属，不进通用随机池。
+AUTO_PUBLISHABLE_PLATFORMS = (5, 7, 8, 9, 11, 13, 14, 15)
 TOUTIAO_PLATFORM = 7
 TIEBA_PLATFORM = 10
 FIXED_TIEBA_BARS = ("建筑", "土木工程")
 TIEBA_FALLBACK_BAR = "市政工程"
 
-# 微信公众号只承接个人 IP 独立线（publish_ai_share.py），2026-11-12 用户明确
-# 「不要发蓝枢的内容」。主线显式 --platforms 12 也必须硬拦截，不能靠选台遗漏规避。
-# 2026-11-27 用户决定把公众号、小红书、今日头条一起做成个人 IP：
-# 头条（7）同样退出蓝枢主线，改由个人 IP 独立线存草稿。
+# 微信公众号只承接个人 IP 独立线（publish_ai_share.py/长文入口），通用主线显式
+# --platforms 12 也必须硬拦截，不能靠选台遗漏规避。
 MAINLINE_FORBIDDEN_PLATFORMS = {
-    12: "微信公众号仅用于个人 IP 独立线，禁止发布蓝枢主线内容",
-    7: "今日头条已转为个人 IP 独立线（publish_ai_share.py），禁止发布蓝枢主线内容",
+    12: "微信公众号仅用于个人 IP 独立线，禁止发布通用内容线主线内容",
 }
 
 # 2026-11-18 第23期今日头条重复发布复盘：
@@ -92,7 +89,15 @@ def find_episode_dir(material_root: Path, episode: str) -> Path:
     return matches[0]
 
 
-def find_image_dir(material_root: Path, episode: str, topic: str = "") -> Optional[Path]:
+def find_image_dir(
+    material_root: Path, episode: str, topic: str = "",
+    episode_dir: Optional[Path] = None,
+) -> Optional[Path]:
+    """配图目录发现：图片素材/<期数>_* → 图片素材/*topic* → 本期文案目录内 png。
+
+    意枢等线常把配图直接放在文案目录里（无图片素材/NN_ 目录），
+    找不到独立配图目录时回退到本期文案目录本身。
+    """
     img_root = material_root / "图片素材"
     candidates = sorted(img_root.glob(f"{episode}_*"))
     if candidates:
@@ -101,6 +106,8 @@ def find_image_dir(material_root: Path, episode: str, topic: str = "") -> Option
         candidates = sorted(img_root.glob(f"*{topic}*"))
         if candidates:
             return candidates[0]
+    if episode_dir and any(episode_dir.glob("*.png")):
+        return episode_dir
     return None
 
 
@@ -272,9 +279,38 @@ def _first_heading(text: str) -> str:
     return ""
 
 
-def load_assets(episode: str, material_root: Path, explicit_dir: Optional[Path]) -> Dict[str, Any]:
+def load_assets(
+    episode: str, material_root: Path, explicit_dir: Optional[Path],
+    *, content_line: Optional[str] = None,
+) -> Dict[str, Any]:
     """汇总标题、母本 A/B、封面与配图路径。"""
     episode_dir = explicit_dir or find_episode_dir(material_root, episode)
+    if content_line and not explicit_dir:
+        # 按声明式 dir_marker 归属：有标记的线只认含标记目录；
+        # 无标记的线（蓝枢）只认不含任何兄弟线标记的目录，防止误吞意枢/知枢素材。
+        cfg = content_lines.get_content_line(content_line)
+        marker = cfg.get("dir_marker") or ""
+        sibling_markers = [
+            v.get("dir_marker") for k, v in content_lines._load()["lines"].items()
+            if k != content_line and v.get("dir_marker")
+        ]
+        body_dir = material_root / "文案合集"
+        dirs = sorted(p for p in body_dir.glob(f"{episode}_*") if p.is_dir())
+        if marker:
+            candidates = [p for p in dirs if marker in p.name]
+        else:
+            candidates = [p for p in dirs if not any(m in p.name for m in sibling_markers)]
+        if len(candidates) == 1:
+            episode_dir = candidates[0]
+        elif len(candidates) > 1:
+            raise ValueError(
+                f"内容线 {content_line} 第 {episode} 期匹配到多个目录: "
+                + ", ".join(p.name for p in candidates)
+            )
+        else:
+            raise FileNotFoundError(
+                f"内容线 {content_line} 未找到第 {episode} 期文案目录（标记「{marker or '无标记'}」）"
+            )
     md_files = sorted(episode_dir.glob("*.md"))
     long_md = next((p for p in md_files if "母本B" in p.name or "长文" in p.name), None)
     short_md = next((p for p in md_files if "母本A" in p.name or "短图文" in p.name), None)
@@ -301,7 +337,7 @@ def load_assets(episode: str, material_root: Path, explicit_dir: Optional[Path])
 
     topic = title_by_platform.get(5) or _first_heading(long_raw) or episode_dir.name
 
-    image_dir = find_image_dir(material_root, episode, topic)
+    image_dir = find_image_dir(material_root, episode, topic, episode_dir=episode_dir)
     cover = inline = None
     gallery: List[Path] = []
     if image_dir:
@@ -674,7 +710,7 @@ def resolve_jobs(args, episode: str) -> List[Dict[str, Any]]:
     每个任务是 `{platform_type, tieba_kw}`。贴吧同一平台类型会拆成多条，
     每条一个吧，避免「期数 + 平台」幂等把第二个吧误判成重复发布。
 
-    auto：随机池不含头条和贴吧，再追加两个贴吧。
+    auto：从通用随机池抽取，贴吧不占名额、另行追加两个吧。
     显式平台：按传入顺序；包含贴吧且没写 `--tieba-kw` 时，同样用每天的两个吧。
     """
     explicit_bars = parse_tieba_bars(getattr(args, "tieba_kw", "") or "")
@@ -695,7 +731,9 @@ def resolve_jobs(args, episode: str) -> List[Dict[str, Any]]:
                 jobs.append({"platform_type": ptype, "tieba_kw": ""})
         return jobs
 
-    named, unscoped = publish_record.tieba_published_state(DB_PATH, episode)
+    named, unscoped = publish_record.tieba_published_state(
+        DB_PATH, episode, content_line=args.content_line
+    )
     picked = preflight.pick_random_platforms(
         DB_PATH, Path(BASE_DIR),
         count=args.count,
@@ -742,11 +780,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--dir", help="直接指定该期文案目录（默认按 --episode 自动发现）")
     parser.add_argument(
         "--content-line", default="lanxu",
-        help="按期发布仅支持 lanxu；个人 IP 使用 publish_ai_share.py 或 publish_ai_share_longform.py",
+        help="内容线 ID：general(从意枢/知枢/蓝枢随机抽线) / lanxu / yishu / zhishu；个人 IP 使用 publish_ai_share.py 或 publish_ai_share_longform.py",
     )
     parser.add_argument("--base", default=None, help="物料包根目录（默认取内容线配置的 material_root）")
     parser.add_argument("--platforms", default="auto", help="auto 或逗号分隔的平台类型，如 5,7,9,11")
-    parser.add_argument("--count", type=int, default=5, help="auto 模式下随机抽取几个平台（不含固定的 2 个贴吧）")
+    parser.add_argument("--count", type=int, default=3, help="auto 模式下随机抽取几个平台（不含固定的 2 个贴吧；2026-12-22 用户定版每天共 5 篇 = 随机 3 + 贴吧 2）")
     parser.add_argument("--seed", type=int, help="随机种子，便于复现")
     parser.add_argument("--title", help="覆盖自动解析出的标题")
     parser.add_argument("--dry-run", action="store_true", help="只填表不提交（会打开平台编辑页，慎用）")
@@ -768,7 +806,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.set_defaults(draft=True)
     parser.add_argument("--verify-cookie", action="store_true", help="发布前真正开浏览器校验 cookie（慢）")
-    parser.add_argument("--force", action="store_true", help="忽略已发布幂等检查；对今日头条仍按任意尝试记录拦截")
+    parser.add_argument("--force", action="store_true", help="忽略已发布幂等检查；对今日头条仍按任意尝试记录拦截（需 --force-retry-failed）")
     parser.add_argument(
         "--force-retry-failed", action="store_true",
         help="仅今日头条：显式重试已失败且确认未发布的同篇内容；已发布记录仍硬拦截",
@@ -800,8 +838,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--rule-check", action="store_true", help="仅校验合规规则是否可信，不加载素材/不发布")
     args = parser.parse_args(argv)
 
-    if args.content_line != "lanxu":
-        parser.error("按期发布仅支持 lanxu；个人 IP 请使用 publish_ai_share.py 或 publish_ai_share_longform.py")
+    if args.content_line == "personal":
+        parser.error("个人 IP 请使用 publish_ai_share.py 或 publish_ai_share_longform.py")
+    if args.content_line == "general":
+        # 通用内容线：从意枢/知枢/蓝枢随机抽一块内容（--seed 可复现）
+        args.content_line = content_lines.pick_random_line("general", seed=args.seed)
+        print(f"🎲 通用内容线本轮抽中: {args.content_line}")
+    try:
+        content_lines.get_content_line(args.content_line)
+    except content_lines.ContentLineConfigError as exc:
+        parser.error(str(exc))
     if not args.base:
         try:
             args.base = str(content_lines.require_path(args.content_line, "material_root"))
@@ -842,7 +888,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     try:
-        assets = load_assets(args.episode, Path(args.base), Path(args.dir) if args.dir else None)
+        assets = load_assets(
+            args.episode, Path(args.base), Path(args.dir) if args.dir else None,
+            content_line=args.content_line,
+        )
     except FileNotFoundError as exc:
         print(f"❌ {exc}")
         return 2
@@ -948,7 +997,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         if ptype in REPUBLISH_FORBIDDEN_PLATFORMS:
             # 头条这类平台即使上次记 failed/draft，也可能已由人工在窗口里发布；
             # 普通 --force 不再放行，必须显式 --force-retry-failed 才能重试失败。
-            existing = publish_record.find_any_attempt_record(DB_PATH, args.episode, ptype)
+            existing = publish_record.find_any_attempt_record(
+                DB_PATH, args.episode, ptype, content_line=args.content_line
+            )
             if existing:
                 status = str(existing.get("status") or "").strip()
                 if status == publish_record.STATUS_PUBLISHED:
@@ -976,7 +1027,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                     "reason": "贴吧任务缺少吧名",
                 })
                 continue
-            named_bars, unscoped_tieba = publish_record.tieba_published_state(DB_PATH, args.episode)
+            named_bars, unscoped_tieba = publish_record.tieba_published_state(
+                DB_PATH, args.episode, content_line=args.content_line
+            )
             if unscoped_tieba:
                 results.append({
                     "platform": pname, "type": ptype, "status": "already_published",
@@ -992,7 +1045,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                 })
                 continue
         elif not args.force:
-            existing = publish_record.find_published_record(DB_PATH, args.episode, ptype)
+            existing = publish_record.find_published_record(
+                DB_PATH, args.episode, ptype, content_line=args.content_line
+            )
             if existing:
                 results.append({
                     "platform": pname, "type": ptype, "status": "already_published",
@@ -1058,7 +1113,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         #            换浏览器/换 profile 就看不到，等于没存，只能直接发布；
         #   微博(11)、百度贴吧(10)——平台本身没有真草稿入口，
         #            草稿模式只能做到「填好但不发布」，无实质意义。
-        # 头条(7) 不在自动选台里。显式指定时默认代填：不发 save=0、不点发布。
+        # 头条(7) 已在通用随机池；默认仍按代填处理：不发 save=0、不点发布。
         # 只有 --toutiao-save-draft 才恢复自动存草稿。
         DIRECT_PUBLISH_PLATFORMS = (9, 11, 10)
         draft_only = bool(args.draft) or ptype in MANUAL_PACKAGE_PLATFORMS
@@ -1091,6 +1146,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             episode=args.episode,
             topic=assets["topic"],
             tieba_kw=tieba_kw or None,
+            content_line=args.content_line,
         )
 
         # 禁止自动发布的平台：只产出待发内容包，全程不启动浏览器
@@ -1148,6 +1204,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 DB_PATH, args.episode, ptype, pname, error_msg,
                 history_id=history_id,
                 failure_step="dispatch",
+                content_line=args.content_line,
             )
             # PAGE_CHANGED 累计 2 次生成待修记录
             fix_path = failure_classify.maybe_create_pending_fix(
@@ -1212,6 +1269,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 DB_PATH, args.episode, ptype, pname, error_msg,
                 history_id=history_id,
                 failure_step="collect_link",
+                content_line=args.content_line,
             )
             publish_record.finish_record(
                 DB_PATH, history_id, publish_record.STATUS_FAILED,

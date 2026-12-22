@@ -28,8 +28,6 @@ from myUtils import preflight  # noqa: E402
 from myUtils.publish_record import (  # noqa: E402
     STATUS_FAILED,
 )
-from myUtils import preflight  # noqa: E402
-
 # 默认数据库路径（复用 publish_episode.py 的逻辑）
 from conf import BASE_DIR  # noqa: E402
 DEFAULT_DB_PATH = Path(BASE_DIR) / "db" / "database.db"
@@ -152,9 +150,11 @@ def ensure_failure_schema(db_path: Path) -> List[str]:
     return applied
 
 
-def _failure_marker_path(episode: str, platform_type: int, code: str) -> Path:
+def _failure_marker_path(
+    episode: str, platform_type: int, code: str, *, content_line: str = "lanxu"
+) -> Path:
     """生成去重标记文件路径（文件系统级兜底，防数据库未提交时重复）。"""
-    key = f"{episode}:{platform_type}:{code}"
+    key = f"{content_line or 'lanxu'}:{episode}:{platform_type}:{code}"
     digest = hashlib.sha256(key.encode()).hexdigest()[:24]
     return FAILURES_LOG_DIR / f".fail-{digest}.json"
 
@@ -168,6 +168,7 @@ def record_failure(
     *,
     history_id: Optional[int] = None,
     failure_step: Optional[str] = None,
+    content_line: str = "lanxu",
 ) -> Tuple[str, bool]:
     """记录一次失败，返回 (分类码, 是否为新记录)。
 
@@ -179,7 +180,7 @@ def record_failure(
     raw = (error_msg or "")[:500]
 
     # 文件系统去重标记
-    marker = _failure_marker_path(episode, platform_type, code)
+    marker = _failure_marker_path(episode, platform_type, code, content_line=content_line)
     is_new = False
     if not marker.exists():
         is_new = True
@@ -189,6 +190,7 @@ def record_failure(
                     "episode": episode,
                     "platform_type": platform_type,
                     "platform_name": platform_name,
+                    "content_line": content_line or "lanxu",
                     "failure_code": code,
                     "failure_step": failure_step,
                     "error_summary": raw,
@@ -209,8 +211,9 @@ def record_failure(
             # 先查是否已有同分类码记录（同期同平台同分类码）
             ep = str(episode).strip()
             existing = cur.execute(
-                "SELECT 1 FROM publish_history WHERE episode = ? AND platform_type = ? AND failure_code = ? AND status = ?",
-                (ep, int(platform_type), code, STATUS_FAILED),
+                "SELECT 1 FROM publish_history WHERE episode = ? AND platform_type = ? AND failure_code = ? AND status = ? "
+                "AND COALESCE(content_line, 'lanxu') = ?",
+                (ep, int(platform_type), code, STATUS_FAILED, content_line or "lanxu"),
             ).fetchone()
             if existing:
                 return code, False  # 已记录过同类失败
