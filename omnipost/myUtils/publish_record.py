@@ -57,6 +57,7 @@ _NEW_COLUMNS: tuple[tuple[str, str], ...] = (
     ("episode", "TEXT"),
     ("topic", "TEXT"),
     ("screenshot_dir", "TEXT"),
+    ("content_line", "TEXT"),
 )
 
 
@@ -140,6 +141,7 @@ def create_record(
     tieba_fid: Optional[str] = None,
     tieba_kw: Optional[str] = None,
     product_id: Optional[int] = None,
+    content_line: str = "lanxu",
 ) -> Optional[int]:
     """写入一条发布记录，返回 history id；失败返回 None。"""
     import json
@@ -162,8 +164,8 @@ def create_record(
                 """
                 INSERT INTO publish_history
                 (platform_type, platform_name, account_name, content_type, title, content,
-                 tags, files, tieba_fid, tieba_kw, product_id, episode, topic, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+                 tags, files, tieba_fid, tieba_kw, product_id, episode, topic, status, content_line, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
                 """,
                 (
                     platform_type,
@@ -180,6 +182,7 @@ def create_record(
                     _as_episode(episode),
                     topic,
                     normalize_status(status),
+                    content_line or "lanxu",
                 ),
             )
             conn.commit()
@@ -229,7 +232,8 @@ def finish_record(
 
 
 def find_published_record(
-    db_path: Path, episode: str | int, platform_type: int
+    db_path: Path, episode: str | int, platform_type: int,
+    *, content_line: str = "lanxu",
 ) -> Optional[Dict[str, Any]]:
     """按「期数 + 平台」查找已成功发布的记录，用于重复发布拦截。"""
     ep = _as_episode(episode)
@@ -241,9 +245,10 @@ def find_published_record(
                 """
                 SELECT * FROM publish_history
                 WHERE episode = ? AND platform_type = ? AND status = ?
+                  AND COALESCE(content_line, 'lanxu') = ?
                 ORDER BY id DESC LIMIT 1
                 """,
-                (ep, int(platform_type), STATUS_PUBLISHED),
+                (ep, int(platform_type), STATUS_PUBLISHED, content_line or "lanxu"),
             ).fetchone()
             return dict(row) if row else None
     except Exception:
@@ -251,7 +256,8 @@ def find_published_record(
 
 
 def tieba_published_state(
-    db_path: Path, episode: str | int
+    db_path: Path, episode: str | int,
+    *, content_line: str = "lanxu",
 ) -> tuple[set[str], bool]:
     """该期已成功发布的贴吧吧名，以及是否存在未记录吧名的成功帖。
 
@@ -267,8 +273,9 @@ def tieba_published_state(
                 """
                 SELECT tieba_kw FROM publish_history
                 WHERE episode = ? AND platform_type = ? AND status = ?
+                  AND COALESCE(content_line, 'lanxu') = ?
                 """,
-                (ep, 10, STATUS_PUBLISHED),
+                (ep, 10, STATUS_PUBLISHED, content_line or "lanxu"),
             ).fetchall()
     except Exception:
         return set(), False
@@ -284,7 +291,8 @@ def tieba_published_state(
 
 
 def find_any_attempt_record(
-    db_path: Path, episode: str | int, platform_type: int
+    db_path: Path, episode: str | int, platform_type: int,
+    *, content_line: str = "lanxu",
 ) -> Optional[Dict[str, Any]]:
     """按「期数 + 平台」查找任意发布尝试记录（含失败/草稿/预览）。
 
@@ -301,9 +309,10 @@ def find_any_attempt_record(
                 """
                 SELECT * FROM publish_history
                 WHERE episode = ? AND platform_type = ?
+                  AND COALESCE(content_line, 'lanxu') = ?
                 ORDER BY id DESC LIMIT 1
                 """,
-                (ep, int(platform_type)),
+                (ep, int(platform_type), content_line or "lanxu"),
             ).fetchone()
             return dict(row) if row else None
     except Exception:

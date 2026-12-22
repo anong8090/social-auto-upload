@@ -10,7 +10,9 @@
       "visual_theme": "mainline",
       "extra_banned_terms": [],
       "forbidden_brand_terms": [],
-      "forbidden_material_markers": []
+      "forbidden_material_markers": [],
+      "group": "general",
+      "dir_marker": ""
     },
     "personal": {
       "label": "个人 IP",
@@ -20,8 +22,44 @@
       "shots": "",
       "visual_theme": "personal",
       "extra_banned_terms": [],
-      "forbidden_brand_terms": ["蓝枢", "Planora", "河狸云·蓝枢"],
-      "forbidden_material_markers": ["图片素材", "文案合集", "品牌标准资产"]
+      "forbidden_brand_terms": [
+        "蓝枢",
+        "Planora",
+        "河狸云·蓝枢"
+      ],
+      "forbidden_material_markers": [
+        "图片素材",
+        "文案合集",
+        "品牌标准资产"
+      ],
+      "group": "personal",
+      "dir_marker": ""
+    },
+    "yishu": {
+      "label": "河狸云·意枢",
+      "material_root": "河狸云蓝枢_自媒体物料包",
+      "brand_assets": "",
+      "logo": "",
+      "shots": "",
+      "visual_theme": "yishu",
+      "extra_banned_terms": [],
+      "forbidden_brand_terms": [],
+      "forbidden_material_markers": [],
+      "group": "general",
+      "dir_marker": "意枢"
+    },
+    "zhishu": {
+      "label": "河狸云·知枢",
+      "material_root": "河狸云蓝枢_自媒体物料包",
+      "brand_assets": "",
+      "logo": "",
+      "shots": "",
+      "visual_theme": "zhishu",
+      "extra_banned_terms": [],
+      "forbidden_brand_terms": [],
+      "forbidden_material_markers": [],
+      "group": "general",
+      "dir_marker": "知枢"
     }
   }
 }

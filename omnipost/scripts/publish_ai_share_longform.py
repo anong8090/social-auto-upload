@@ -29,7 +29,7 @@ from scripts import publish_ai_share as share  # noqa: E402
 
 TITLE_LIMIT = 64
 TOUTIAO_TITLE_LIMIT = 30
-ALLOWED_PLATFORMS = (7, 12)
+ALLOWED_PLATFORMS = (12,)  # 2026-12-22 起头条(7)回通用内容线；长文个人 IP 仅公众号
 DEFAULT_MIN_CHARS = 500
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 

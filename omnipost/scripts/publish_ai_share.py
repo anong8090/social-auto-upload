@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
-"""「河狸云 AI 能力分享」独立个人 IP 内容线：小红书 + 今日头条 + 微信公众号，只存草稿。
+"""「河狸云 AI 能力分享」独立个人 IP 内容线：小红书 + 微信公众号，只存草稿。
+
+2026-12-22 用户定版：平台只有两条线——个人 IP（小红书/公众号/X）与通用内容
+（意枢/知枢/蓝枢）；今日头条(7)回通用随机池，X 走 x_thread_prepare.py + ego。
 
 与主线 `publish_episode.py` 完全隔离：
 
 - 微信公众号、小红书用于打造个人 IP，必须精细化：每天只发一条
   （同一份内容分别存两个平台的草稿），比蓝枢主线更精炼，不重复发布蓝枢内容。
-- 主线是「蓝枢」一稿五投，随机抽 5 台；小红书在主线里被 `preflight.BANNED_PLATFORMS`
-  硬拦截（AGENTS.md 记其为封禁账号）。本脚本不动主线的封禁表与候选池。
+- 通用内容线（意枢/知枢/蓝枢）随机抽台发布；小红书 2026-12-22 用户确认账号已恢复，
+  封禁拦截已解除，但小红书仍只走本个人 IP 线，不进通用随机池。
 - 本内容线**不指定（不提及）蓝枢**，只讲河狸云的 AI 能力分享，每日单独指定内容。
 - 各平台发**同一份内容**，都**只存草稿**，绝不点击「发布 / 发表 / 发送」。
 - 今日头条（7）2026-11-27 起从蓝枢主线剥离，改由本内容线承接：
@@ -64,8 +67,8 @@ from scripts import compliance_check as cc  # noqa: E402
 
 MATERIAL_ROOT = content_lines.require_path("personal", "material_root") / "AI能力分享内容线"
 CONTENT_LINE = "河狸云AI能力分享（个人IP）"
-ALLOWED_PLATFORMS = (1, 7, 12)  # 小红书 / 今日头条 / 微信公众号
-PLATFORM_LABELS = {1: "小红书", 7: "今日头条", 12: "微信公众号"}
+ALLOWED_PLATFORMS = (1, 12)  # 小红书 / 微信公众号；今日头条(7) 2026-12-22 起回通用内容线
+PLATFORM_LABELS = {1: "小红书", 12: "微信公众号"}
 
 # 独立内容线独有的红线：正文/标题不得出现「蓝枢」及其产品名。
 # 用户明确要求「不指定蓝枢」，这里在零容忍词之外单独加一道闸门。
@@ -697,7 +700,7 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--dir", default="", help="直接指定内容目录（覆盖 --date）")
     parser.add_argument(
         "--platforms", default="1,12",
-        help="平台类型，仅允许 1(小红书)、7(今日头条)、12(微信公众号)；默认 1,12",
+        help="平台类型，仅允许 1(小红书)、12(微信公众号)；默认 1,12。今日头条(7)已回通用内容线，X 走 x_thread_prepare.py",
     )
     parser.add_argument("--check-only", action="store_true", help="只做离线合规自检")
     parser.add_argument("--tags", default="", help="逗号分隔话题标签")

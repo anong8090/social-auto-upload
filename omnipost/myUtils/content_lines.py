@@ -85,3 +85,20 @@ def forbidden_brand_terms(line_id: Optional[str] = None) -> Tuple[str, ...]:
 
 def forbidden_material_markers(line_id: Optional[str] = None) -> Tuple[str, ...]:
     return tuple(get_content_line(line_id).get("forbidden_material_markers") or ())
+
+
+def lines_in_group(group: str) -> Tuple[str, ...]:
+    """返回指定分组的内容线 ID（声明式配置推导，不硬编码名单）。"""
+    data = _load()
+    return tuple(k for k, v in data["lines"].items() if v.get("group") == group)
+
+
+def pick_random_line(group: str = "general", seed: Optional[int] = None) -> str:
+    """从分组内随机抽一条内容线（通用内容线选题/发布共用）。"""
+    import random as _random
+
+    candidates = lines_in_group(group)
+    if not candidates:
+        raise ContentLineConfigError(f"分组 {group!r} 没有配置任何内容线")
+    rng = _random.Random(seed) if seed is not None else _random
+    return rng.choice(list(candidates))
