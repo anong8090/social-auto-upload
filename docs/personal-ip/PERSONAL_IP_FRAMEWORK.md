@@ -76,5 +76,6 @@
 - PERSONAL_IP_RUNBOOK.md：发布操作正本。
 - PERSONAL_IP_SEQUENCE.md：29 条发布序列台账（项目侧重构候选，与 Muse 空间正本标题未完全对齐，引用顺序前先核对）。
 - PERSONAL_IP_TOPICS.md：选题与论点登记，动笔前查最近 10 篇防同判断换标题。
+- PERSONAL_IP_MATERIALS.md：未成稿素材积累台账（现场观察、片段、一句话判断），成稿后转入选题登记。
 - PERSONAL_IP_IMAGE_GUIDE.md / PERSONAL_IP_CASES.md：配图规范 / 案例泛化清单。
 - 旧《个人IP规划与口径.md》在物料包内容线目录（.gitignore 区，2026-11-25 版），已被本文件取代，不再维护。
