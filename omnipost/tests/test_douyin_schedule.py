@@ -33,7 +33,7 @@ class TestDouyinScheduleWiring(unittest.TestCase):
             "generate_schedule_time_next_day",
             return_value=[datetime.now() + timedelta(hours=3)],
         ):
-            mock_asyncio.run = lambda coro, debug=False: None
+            mock_asyncio.run = lambda coro, debug=False: coro.close()
             postVideo.post_video_DouYin(
                 title="t",
                 files=["a.mp4"],
@@ -63,7 +63,7 @@ class TestDouyinScheduleWiring(unittest.TestCase):
         with patch.object(postVideo, "DouYinVideo", FakeDouYinVideo), patch.object(
             postVideo, "asyncio"
         ) as mock_asyncio:
-            mock_asyncio.run = lambda coro, debug=False: None
+            mock_asyncio.run = lambda coro, debug=False: coro.close()
             postVideo.post_video_DouYin(
                 title="t",
                 files=["a.mp4"],

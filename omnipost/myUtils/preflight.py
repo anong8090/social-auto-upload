@@ -36,8 +36,11 @@ PLATFORM_NAMES = {
     15: "企鹅号",
 }
 
-# 「一稿五投」默认候选池：图文/动态可投的平台，不含视频平台与封禁平台
-DEFAULT_POOL: tuple[int, ...] = (5, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+# 全部图文/动态账号巡检池（含贴吧 10、公众号 12，供账户健康预检使用）。
+# 注意：这不是通用宣发的随机选台池；随机选台池以 publish_episode.AUTO_PUBLISHABLE_PLATFORMS 为准。
+ALL_TEXT_PLATFORMS: tuple[int, ...] = (5, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+# 兼容旧名：保留给 run_daily_preflight / preflight_accounts
+DEFAULT_POOL: tuple[int, ...] = ALL_TEXT_PLATFORMS
 
 # 各平台标题字数红线（用于合规闸门）
 TITLE_LIMITS: Dict[int, tuple[int, int]] = {

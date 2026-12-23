@@ -214,6 +214,13 @@
             <span>📝 当前草稿箱共有 <strong>{{ draftList.length }}</strong> 篇待发布草稿（已勾选 <strong>{{ selectedDraftIds.length }}</strong> 篇）。在平台后台手动发布后，可点击「确认完结」归档至发布记录。</span>
           </div>
           <div class="draft-toolbar-actions">
+            <el-select v-model="draftContentLine" placeholder="全部内容线" clearable style="width: 130px" @change="loadDrafts">
+              <el-option label="全部内容线" value="" />
+              <el-option label="通用宣发" value="general" />
+              <el-option label="意枢素材" value="yishu" />
+              <el-option label="知枢素材" value="zhishu" />
+              <el-option label="个人 IP" value="personal" />
+            </el-select>
             <el-button
               type="success"
               :icon="CircleCheck"
@@ -257,6 +264,14 @@
             <template #default="{ row }">
               <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain">
                 {{ row.platform_name || platformMap[row.platform_type] || ('平台' + row.platform_type) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="内容线" width="100" align="center">
+            <template #default="{ row }">
+              <el-tag size="small" :type="getContentLineTag(row.content_line)">
+                {{ getContentLineLabel(row.content_line) }}
               </el-tag>
             </template>
           </el-table-column>
@@ -452,6 +467,7 @@ const retryingId = ref(null)
 
 const activeTab = ref('history')
 const draftList = ref([])
+const draftContentLine = ref('')
 const loadingDrafts = ref(false)
 const selectedDraftIds = ref([])
 const confirmingDrafts = ref(false)
@@ -703,7 +719,8 @@ const handleDraftSelectionChange = (selection) => {
 const loadDrafts = async (showLoading = true) => {
   if (showLoading) loadingDrafts.value = true
   try {
-    const res = await http.get('/getDrafts')
+    const params = draftContentLine.value ? { contentLine: draftContentLine.value } : undefined
+    const res = await http.get('/getDrafts', params)
     if (res && res.code === 200) {
       draftList.value = res.data || []
       selectedDraftIds.value = []

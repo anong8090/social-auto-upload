@@ -543,6 +543,7 @@ def sync_published_draft(
     url: str,
     status: str = "published",
     note: str = "",
+    content_line: str = "lanxu",
 ) -> None:
     """把成功发布（或已存草稿）的一条记录同步到 publish_drafts，供 OmniPost 前端核对。
 
@@ -552,8 +553,12 @@ def sync_published_draft(
     account = str(account_name or "默认账号")
     default_note = f"第{episode}期 {platform_name} 已真实发布：{url}"
     completion_note = note or default_note
+    line_value = content_line or "lanxu"
     with sqlite3.connect(DB_PATH) as conn:
         cur = conn.cursor()
+        cols = {r[1] for r in cur.execute("PRAGMA table_info(publish_drafts)")}
+        if "content_line" not in cols:
+            cur.execute("ALTER TABLE publish_drafts ADD COLUMN content_line TEXT")
         cur.execute(
             """SELECT id FROM publish_drafts
                WHERE platform_type = ? AND title = ? AND completion_note LIKE ?
@@ -566,7 +571,8 @@ def sync_published_draft(
                 """UPDATE publish_drafts
                    SET platform_name = ?, body = ?, status = ?,
                        ai_generated = 1, dry_run = 0, completion_note = ?,
-                       synced_platforms = ?, updated_at = datetime('now', 'localtime')
+                       synced_platforms = ?, content_line = ?,
+                       updated_at = datetime('now', 'localtime')
                    WHERE id = ?""",
                 (
                     platform_name,
@@ -574,6 +580,7 @@ def sync_published_draft(
                     status,
                     completion_note,
                     json.dumps([platform_name], ensure_ascii=False),
+                    line_value,
                     row[0],
                 ),
             )
@@ -582,9 +589,9 @@ def sync_published_draft(
                 """INSERT INTO publish_drafts
                    (title, platform_type, platform_name, content_type, body, tags,
                     files_json, account_ids_json, ai_generated, dry_run,
-                    status, completion_note, synced_platforms, created_at, updated_at)
+                    status, completion_note, synced_platforms, content_line, created_at, updated_at)
                    VALUES (?, ?, ?, 'article', ?, '', ?, ?, 1, 0,
-                           ?, ?, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))""",
+                           ?, ?, ?, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))""",
                 (
                     platform_title,
                     ptype,
@@ -595,6 +602,7 @@ def sync_published_draft(
                     status,
                     completion_note,
                     json.dumps([platform_name], ensure_ascii=False),
+                    line_value,
                 ),
             )
         conn.commit()
@@ -1319,6 +1327,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                             f"第{args.episode}期 {pname} 已保存为平台草稿"
                             "（未点击发表），待人工到平台后台确认发布后再补链接"
                         ),
+                        content_line=args.content_line,
                     )
                 except Exception as exc:  # noqa: BLE001
                     print(f"  ⚠️ {pname} 草稿记录同步失败（主记录已写入）: {exc}")
@@ -1362,6 +1371,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             sync_published_draft(
                 args.episode, ptype, pname, platform_title, audit_body,
                 draft_files, str(check.get("account") or ""), url,
+                content_line=args.content_line,
             )
         except Exception as exc:  # noqa: BLE001
             print(f"  ⚠️ {pname} 前端发布记录同步失败（主记录已成功）: {exc}")

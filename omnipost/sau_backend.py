@@ -361,6 +361,8 @@ def _ensure_publish_drafts_columns(conn):
             cur.execute("ALTER TABLE publish_drafts ADD COLUMN completion_note TEXT")
         if 'synced_platforms' not in existing_cols:
             cur.execute("ALTER TABLE publish_drafts ADD COLUMN synced_platforms TEXT")
+        if 'content_line' not in existing_cols:
+            cur.execute("ALTER TABLE publish_drafts ADD COLUMN content_line TEXT")
         conn.commit()
     except Exception as e:
         print(f"检查 publish_drafts 列结构时出错: {e}")
@@ -386,6 +388,7 @@ def save_draft():
         status = data.get('status', 'draft')
         completion_note = data.get('completion_note')
         synced_platforms = data.get('synced_platforms')
+        content_line = (data.get('content_line') or 'lanxu').strip() or 'lanxu'
 
         with sqlite3.connect(_db_path()) as conn:
             _ensure_publish_drafts_columns(conn)
@@ -399,15 +402,16 @@ def save_draft():
                         status = COALESCE(?, status),
                         completion_note = CASE WHEN ? IS NOT NULL THEN ? ELSE completion_note END,
                         synced_platforms = CASE WHEN ? IS NOT NULL THEN ? ELSE synced_platforms END,
+                        content_line = COALESCE(?, content_line),
                         updated_at = datetime('now', 'localtime')
                     WHERE id = ?
-                ''', (title, platform_type, platform_name, content_type, body, tags_str, files_json, account_ids_json, ai_generated, dry_run, status, completion_note, completion_note, synced_platforms, synced_platforms, draft_id))
+                ''', (title, platform_type, platform_name, content_type, body, tags_str, files_json, account_ids_json, ai_generated, dry_run, status, completion_note, completion_note, synced_platforms, synced_platforms, content_line, draft_id))
             else:
                 cur.execute('''
                     INSERT INTO publish_drafts
-                    (title, platform_type, platform_name, content_type, body, tags, files_json, account_ids_json, ai_generated, dry_run, status, completion_note, synced_platforms, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
-                ''', (title, platform_type, platform_name, content_type, body, tags_str, files_json, account_ids_json, ai_generated, dry_run, status, completion_note, synced_platforms))
+                    (title, platform_type, platform_name, content_type, body, tags, files_json, account_ids_json, ai_generated, dry_run, status, completion_note, synced_platforms, content_line, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
+                ''', (title, platform_type, platform_name, content_type, body, tags_str, files_json, account_ids_json, ai_generated, dry_run, status, completion_note, synced_platforms, content_line))
                 draft_id = cur.lastrowid
             conn.commit()
 
@@ -446,14 +450,23 @@ def update_draft_status():
 def get_drafts():
     try:
         filter_status = request.args.get('status')
+        filter_line = request.args.get('contentLine', '').strip()
         with sqlite3.connect(_db_path()) as conn:
             _ensure_publish_drafts_columns(conn)
             conn.row_factory = sqlite3.Row
             cur = conn.cursor()
+            conditions, params = [], []
             if filter_status:
-                cur.execute("SELECT * FROM publish_drafts WHERE status = ? ORDER BY updated_at DESC, id DESC", (filter_status,))
-            else:
-                cur.execute("SELECT * FROM publish_drafts ORDER BY updated_at DESC, id DESC")
+                conditions.append("status = ?")
+                params.append(filter_status)
+            if filter_line:
+                if filter_line in ('general', 'lanxu'):
+                    conditions.append("COALESCE(content_line, 'lanxu') = 'lanxu'")
+                else:
+                    conditions.append("content_line = ?")
+                    params.append(filter_line)
+            where_sql = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+            cur.execute(f"SELECT * FROM publish_drafts {where_sql} ORDER BY updated_at DESC, id DESC", params)
             rows = [dict(r) for r in cur.fetchall()]
             for item in rows:
                 try:
@@ -585,9 +598,9 @@ def confirm_drafts():
 
                 cur.execute('''
                     INSERT INTO publish_history
-                    (platform_type, platform_name, account_name, content_type, title, content, tags, files, status, created_at, published_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published', COALESCE(?, datetime('now', 'localtime')), datetime('now', 'localtime'))
-                ''', (p_type, p_name, acc_name, c_type, title, content, tags_str, files_str, d.get('updated_at') or d.get('created_at')))
+                    (platform_type, platform_name, account_name, content_type, title, content, tags, files, status, content_line, created_at, published_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, COALESCE(?, datetime('now', 'localtime')), datetime('now', 'localtime'))
+                ''', (p_type, p_name, acc_name, c_type, title, content, tags_str, files_str, d.get('content_line') or 'lanxu', d.get('updated_at') or d.get('created_at')))
                 inserted_ids.append(cur.lastrowid)
 
             cur.execute(f"DELETE FROM publish_drafts WHERE id IN ({placeholders})", target_ids)

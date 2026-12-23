@@ -21,8 +21,8 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-SCRIPTS_DIR = Path(__file__).resolve().parent
-OMNIPOST_DIR = SCRIPTS_DIR.parent
+OMNIPOST_DIR = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = OMNIPOST_DIR / "scripts"
 PROJECT_DIR = OMNIPOST_DIR.parent
 sys.path.insert(0, str(OMNIPOST_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR))
@@ -44,7 +44,7 @@ def check(label: str, condition: bool, detail: str = "") -> None:
         print(f"  ❌ {label} {detail}")
 
 
-def test_classify() -> None:
+def _check_classify() -> None:
     print("\n[1] classify_page_evidence 固定样本")
 
     weibo_page = """登录
@@ -106,7 +106,7 @@ def test_classify() -> None:
     check("整页判词不作为结论", r["check_status"] == "unknown", str(r))
 
 
-def test_dedupe_and_aggregation(tmp_db: Path) -> dict:
+def _check_dedupe_and_aggregation(tmp_db: Path) -> dict:
     print("\n[2] 同链接同日去重 + 只采信 verified")
     now = datetime.now().isoformat(timespec="seconds")
     with sqlite3.connect(str(tmp_db)) as conn:
@@ -153,7 +153,7 @@ def test_dedupe_and_aggregation(tmp_db: Path) -> dict:
     return words
 
 
-def test_compliance_gate(tmp_rule: Path) -> None:
+def _check_compliance_gate(tmp_rule: Path) -> None:
     print("\n[3] 合规闸门 fail-closed 与旧词库隔离")
     import compliance_check
 
@@ -201,12 +201,18 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="evidence-chain-") as td:
         tmp = Path(td)
-        test_classify()
-        test_dedupe_and_aggregation(tmp / "test.db")
-        test_compliance_gate(tmp / "dynamic_banned_words.json")
+        _check_classify()
+        _check_dedupe_and_aggregation(tmp / "test.db")
+        _check_compliance_gate(tmp / "dynamic_banned_words.json")
 
     print(f"\n结果：PASS={PASS} FAIL={FAIL}")
     return 0 if FAIL == 0 else 1
+
+
+def test_evidence_chain_all() -> None:
+    global PASS, FAIL
+    PASS = FAIL = 0
+    assert main() == 0
 
 
 if __name__ == "__main__":
