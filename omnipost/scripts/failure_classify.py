@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Optional, Tuple
 OMNIPOST_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(OMNIPOST_DIR))
 
-from myUtils import preflight  # noqa: E402
+from myUtils import content_lines, preflight  # noqa: E402
 from myUtils.publish_record import (  # noqa: E402
     STATUS_FAILED,
 )
@@ -151,10 +151,10 @@ def ensure_failure_schema(db_path: Path) -> List[str]:
 
 
 def _failure_marker_path(
-    episode: str, platform_type: int, code: str, *, content_line: str = "lanxu"
+    episode: str, platform_type: int, code: str, *, content_line: str = "general"
 ) -> Path:
     """生成去重标记文件路径（文件系统级兜底，防数据库未提交时重复）。"""
-    key = f"{content_line or 'lanxu'}:{episode}:{platform_type}:{code}"
+    key = f"{content_lines.normalize_line(content_line)}:{episode}:{platform_type}:{code}"
     digest = hashlib.sha256(key.encode()).hexdigest()[:24]
     return FAILURES_LOG_DIR / f".fail-{digest}.json"
 
@@ -168,7 +168,7 @@ def record_failure(
     *,
     history_id: Optional[int] = None,
     failure_step: Optional[str] = None,
-    content_line: str = "lanxu",
+    content_line: str = "general",
 ) -> Tuple[str, bool]:
     """记录一次失败，返回 (分类码, 是否为新记录)。
 
@@ -190,7 +190,7 @@ def record_failure(
                     "episode": episode,
                     "platform_type": platform_type,
                     "platform_name": platform_name,
-                    "content_line": content_line or "lanxu",
+                    "content_line": content_lines.normalize_line(content_line),
                     "failure_code": code,
                     "failure_step": failure_step,
                     "error_summary": raw,
@@ -212,8 +212,8 @@ def record_failure(
             ep = str(episode).strip()
             existing = cur.execute(
                 "SELECT 1 FROM publish_history WHERE episode = ? AND platform_type = ? AND failure_code = ? AND status = ? "
-                "AND COALESCE(content_line, 'lanxu') = ?",
-                (ep, int(platform_type), code, STATUS_FAILED, content_line or "lanxu"),
+                "AND COALESCE(content_line, 'general') = ?",
+                (ep, int(platform_type), code, STATUS_FAILED, content_lines.normalize_line(content_line)),
             ).fetchone()
             if existing:
                 return code, False  # 已记录过同类失败

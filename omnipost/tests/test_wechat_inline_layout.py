@@ -3,9 +3,6 @@ import ast
 import unittest
 from pathlib import Path
 
-from playwright.async_api import async_playwright
-
-
 SOURCE = Path(__file__).parents[1] / "uploader/wechat_mp_uploader/main.py"
 
 
@@ -23,6 +20,7 @@ def evaluate_script(marker):
 
 class WechatInlineLayoutTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        from playwright.async_api import async_playwright
         self.pw = await async_playwright().start()
         self.browser = await self.pw.chromium.launch(channel="chrome", headless=True)
         self.page = await self.browser.new_page()

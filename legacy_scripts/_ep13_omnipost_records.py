@@ -5,8 +5,8 @@ from datetime import datetime
 from pathlib import Path
 
 BASE = Path('/Users/anong/Developer/market_for_team')
-IMG = BASE / '河狸云蓝枢_自媒体物料包' / '图片素材' / '13_设计变更后图纸怎么跟'
-DOCS = BASE / '河狸云蓝枢_自媒体物料包' / '文案合集' / '13_设计变更后图纸怎么跟_一稿五投'
+IMG = BASE / '河狸云_通用宣发物料包' / '图片素材' / '13_设计变更后图纸怎么跟'
+DOCS = BASE / '河狸云_通用宣发物料包' / '文案合集' / '13_设计变更后图纸怎么跟_一稿五投'
 VID = BASE / 'omnipost' / 'videoFile'
 VID.mkdir(parents=True, exist_ok=True)
 DB = BASE / 'omnipost' / 'db' / 'database.db'

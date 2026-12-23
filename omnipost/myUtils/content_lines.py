@@ -6,7 +6,11 @@
 
 约束：
 - 配置缺失或非法时抛 ``ContentLineConfigError``，调用方应拦截发布，不静默降级；
-- ``lanxu`` 是默认内容线，保持原有行为；新增内容线只加配置，不改平台代码。
+- ``lines`` 只放两条内容线：通用宣发（默认键 ``general``，``lanxu`` 仅作兼容历史入库值的别名，不代表产品名）
+  与个人 IP（``personal``）；
+- 意枢/知枢等已有产品素材目录归属放在 ``product_markers``（兼容旧 ``lines`` 嵌套结构），
+  调用方仍可通过 ``get_content_line("yishu")`` / ``resolve_line_id("zhishu")`` 读取；
+- 通用宣发面向河狸云官网全部产品模块及本地在研功能，选题范围不由此配置限定。
 """
 from __future__ import annotations
 
@@ -42,19 +46,84 @@ def _load() -> Dict[str, Any]:
     return data
 
 
+def product_markers() -> Dict[str, Dict[str, Any]]:
+    """返回产品素材目录归属标记（兼容旧版把 product 放在 lines 里的写法）。"""
+    data = _load()
+    markers: Dict[str, Dict[str, Any]] = {}
+    raw_markers = data.get("product_markers")
+    if isinstance(raw_markers, dict):
+        for key, cfg in raw_markers.items():
+            if isinstance(cfg, dict):
+                markers[str(key)] = dict(cfg)
+    for key, cfg in data["lines"].items():
+        if isinstance(cfg, dict) and (cfg.get("product") or cfg.get("group") == "product"):
+            markers.setdefault(str(key), dict(cfg))
+    return markers
+
+
+def _all_entries() -> Dict[str, Dict[str, Any]]:
+    data = _load()
+    default_cfg = data["lines"][data["default"]]
+    entries: Dict[str, Dict[str, Any]] = {k: dict(v) for k, v in data["lines"].items()}
+    for key, cfg in product_markers().items():
+        if key in entries:
+            continue
+        merged: Dict[str, Any] = {
+            "material_root": default_cfg.get("material_root", ""),
+            "brand_assets": "",
+            "logo": "",
+            "shots": "",
+            "visual_theme": default_cfg.get("visual_theme", "mainline"),
+            "extra_banned_terms": [],
+            "forbidden_brand_terms": [],
+            "forbidden_material_markers": [],
+            "group": "product",
+            "product": True,
+        }
+        merged.update(cfg)
+        entries[key] = merged
+    return entries
+
+
 def default_line_id() -> str:
     return str(_load()["default"])
 
 
-def get_content_line(line_id: Optional[str] = None) -> Dict[str, Any]:
-    """按 id 取内容线配置；不传则取默认线。"""
+def normalize_line(value: Optional[str]) -> str:
+    """把入库/传参的内容线值归一成当前规范键（不抛错，供查询、写库、筛选共用）。
+
+    空值回落默认线；命中某条目的 ``aliases``（如历史 ``lanxu``）则映射到其主键；
+    未知值原样返回（历史库里可能存在已下线的值，不在这里静默改写）。
+    """
+    text = (value or "").strip()
+    if not text:
+        return default_line_id()
+    for key, cfg in _all_entries().items():
+        if text == key or text in (cfg.get("aliases") or ()):
+            return key
+    return text
+
+
+def resolve_line_id(line_id: Optional[str] = None) -> str:
+    """把对外口径或历史存储键解析成内容线/产品标记 ID；不传则取默认线（通用宣发）。
+
+    ``general`` 是通用宣发内容线的对外别名，不再从产品列表随机抽线；
+    意枢/知枢是产品素材归属标记，仅用于定位已有期数目录与历史记录兼容。
+    """
     data = _load()
     resolved = line_id or data["default"]
-    line = data["lines"].get(resolved)
-    if line is None:
-        available = ", ".join(data["lines"])
-        raise ContentLineConfigError(f"未知内容线 {resolved!r}；可用: {available}")
-    merged = dict(line)
+    entries = _all_entries()
+    for key, cfg in entries.items():
+        if resolved == key or resolved in (cfg.get("aliases") or ()):
+            return key
+    available = ", ".join(entries)
+    raise ContentLineConfigError(f"未知内容线 {resolved!r}；可用: {available}")
+
+
+def get_content_line(line_id: Optional[str] = None) -> Dict[str, Any]:
+    """按 id 取内容线或产品素材标记配置；不传则取默认线。"""
+    resolved = resolve_line_id(line_id)
+    merged = dict(_all_entries()[resolved])
     merged["id"] = resolved
     return merged
 
@@ -87,18 +156,23 @@ def forbidden_material_markers(line_id: Optional[str] = None) -> Tuple[str, ...]
     return tuple(get_content_line(line_id).get("forbidden_material_markers") or ())
 
 
-def lines_in_group(group: str) -> Tuple[str, ...]:
-    """返回指定分组的内容线 ID（声明式配置推导，不硬编码名单）。"""
+def general_line_id() -> str:
+    """通用宣发内容线 ID（声明式配置推导，不硬编码产品名单）。"""
     data = _load()
-    return tuple(k for k, v in data["lines"].items() if v.get("group") == group)
+    candidates = [k for k, v in data["lines"].items() if v.get("group") == "general"]
+    if len(candidates) != 1:
+        raise ContentLineConfigError(
+            f"通用宣发分组应且仅应配置 1 条内容线，当前 {len(candidates)} 条: {candidates}"
+        )
+    return str(candidates[0])
 
 
 def pick_random_line(group: str = "general", seed: Optional[int] = None) -> str:
-    """从分组内随机抽一条内容线（通用内容线选题/发布共用）。"""
-    import random as _random
+    """返回通用宣发内容线（不再从产品列表随机抽线）。
 
-    candidates = lines_in_group(group)
-    if not candidates:
-        raise ContentLineConfigError(f"分组 {group!r} 没有配置任何内容线")
-    rng = _random.Random(seed) if seed is not None else _random
-    return rng.choice(list(candidates))
+    通用宣发的选题覆盖河狸云全部产品与在研功能，范围由选题材料决定，
+    不由内容线配置限定；保留该函数签名以兼容旧调用方。
+    """
+    if group != "general":
+        raise ContentLineConfigError(f"不支持按分组随机抽线: {group!r}")
+    return general_line_id()

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""个人 IP 与蓝枢主线共用的配图画布。
+"""个人 IP 与通用宣发主线共用的配图画布。
 
 按手机阅读宽度画：1920 画布缩到约 390px 后，说明文字仍要能读。
 底图走程序化质感（渐变 + 柔和光斑 + 细噪点），卡片带柔和投影与发丝边。
@@ -195,7 +195,7 @@ def cover_backdrop(width: int, height: int, seed: int = 7, tone: int = 0) -> Ima
 
 
 class Board:
-    def __init__(self, size: str, seed: int = 7, tone: int = 0, content_line: str = "lanxu"):
+    def __init__(self, size: str, seed: int = 7, tone: int = 0, content_line: str = "general"):
         self.content_line = content_line
         if size not in SIZES:
             raise SystemExit(f"只支持 16x9 / 3x4 / cover，收到 {size}")

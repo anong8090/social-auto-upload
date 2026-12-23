@@ -3,7 +3,7 @@
 """按规格 JSON 生成个人 IP 或主线配图。不要再复制旧的网格脚本。
 
 用法：
-  python3 河狸云蓝枢_自媒体物料包/配图工坊/render.py 规格.json
+  python3 河狸云_通用宣发物料包/配图工坊/render.py 规格.json
 
 规格：
   line: 内容线 ID（旧规格 mainline 对应 lanxu），版式读 visual_theme
@@ -461,9 +461,9 @@ def draw_article_cover(board: Board, image: dict):
                    SOFT, anchor="mm", max_width=1720)
 
 
-def draw_cover(board: Board, image: dict, line: str):
-    if line != "mainline":
-        raise SystemExit("cover 带界面截图只给主线；个人 IP 用 cards、split 或 rows")
+def draw_cover(board: Board, image: dict, theme: str):
+    if theme != "mainline":
+        raise SystemExit("cover 带界面截图只给通用宣发（mainline 版式）；个人 IP 用 cards、split 或 rows")
     left = board.logo() if image.get("logo", True) else 96
     board.header(image["kicker"], image["title"], left=left)
     points = image.get("points") or []
@@ -802,8 +802,10 @@ def _render_line(spec: dict) -> tuple[str, str]:
     line = spec.get("line")
     if not line:
         raise SystemExit("配图规格缺少 line")
-    config = content_lines.get_content_line("lanxu" if line == "mainline" else line)
+    config = content_lines.get_content_line("general" if line == "mainline" else line)
     theme = config.get("visual_theme")
+    if config.get("product") and theme not in {"personal", "mainline"}:
+        theme = "mainline"
     if theme not in {"personal", "mainline"}:
         raise SystemExit(f"不支持的配图版式主题：{theme}")
     return config["id"], theme

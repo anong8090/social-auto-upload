@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 
 BASE = Path('/Users/anong/Developer/market_for_team')
-IMG = BASE / '河狸云蓝枢_自媒体物料包' / '图片素材' / '12_工地图纸多找详图难'
+IMG = BASE / '河狸云_通用宣发物料包' / '图片素材' / '12_工地图纸多找详图难'
 VID = BASE / 'omnipost' / 'videoFile'
 VID.mkdir(parents=True, exist_ok=True)
 DB = BASE / 'omnipost' / 'db' / 'database.db'
@@ -29,8 +29,8 @@ def copy_imgs(imgs):
         print('  复制:', p.name)
     return rels
 
-xhs_body = (BASE / '河狸云蓝枢_自媒体物料包/文案合集/12_工地图纸多找详图难_一稿五投/母本A_小红书短图文_工地图纸多找详图难.md').read_text(encoding='utf-8')
-long_body = (BASE / '河狸云蓝枢_自媒体物料包/文案合集/12_工地图纸多找详图难_一稿五投/母本B_四平台精炼长文_工地图纸多找详图难.md').read_text(encoding='utf-8')
+xhs_body = (BASE / '河狸云_通用宣发物料包/文案合集/12_工地图纸多找详图难_一稿五投/母本A_小红书短图文_工地图纸多找详图难.md').read_text(encoding='utf-8')
+long_body = (BASE / '河狸云_通用宣发物料包/文案合集/12_工地图纸多找详图难_一稿五投/母本B_四平台精炼长文_工地图纸多找详图难.md').read_text(encoding='utf-8')
 
 tags = '施工图纸,看图找详图,工程人,工地日常,图纸管理'
 now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')

@@ -31,8 +31,17 @@ class TestEgoBrowserGate(unittest.TestCase):
         self.assertLess(source.index(gate), source.index(dispatch))
 
     def test_module_import_has_no_playwright(self):
-        self.assertNotIn("playwright", sys.modules)
-        self.assertNotIn("playwright.async_api", sys.modules)
+        import subprocess
+        code = (
+            "import sys; "
+            f"sys.path.insert(0, {str(OMNIPOST_DIR)!r}); "
+            f"sys.path.insert(0, {str(OMNIPOST_DIR / 'scripts')!r}); "
+            "import scripts.publish_episode; "
+            "assert 'playwright' not in sys.modules, 'playwright imported'; "
+            "assert 'playwright.async_api' not in sys.modules, 'playwright.async_api imported'"
+        )
+        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
 
     def test_verify_cookie_blocked_on_ego(self):
         source = Path(pe.__file__).read_text(encoding="utf-8")

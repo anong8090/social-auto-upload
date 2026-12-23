@@ -710,7 +710,7 @@ const filteredDraftList = computed(() => {
 
 // 话题输入与预设
 const newTopicInput = ref('')
-const recommendedTopics = ['河狸云', '蓝枢', '图纸协同', '工程管理', '工程数字化', 'CAD 看图']
+const recommendedTopics = ['河狸云', '图纸中心', '图纸协同', '工程管理', '工程数字化', 'CAD 看图']
 
 // 拖拽与素材状态
 const isDraggingOver = ref(false)

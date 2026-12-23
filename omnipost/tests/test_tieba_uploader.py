@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+import unittest
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -189,7 +190,7 @@ class FakePermissionPage(FakePage):
         return None
 
 
-async def test_forum_permission_blocks_when_can_post_zero():
+async def _check_forum_permission_blocks_when_can_post_zero():
     """账号在目标吧被封禁（can_post=0）时必须在打开发布器前中止。"""
     post = make_post(kw="施工员")
     page = FakePermissionPage(_permission_body(0, "您的账号处于封禁状态，暂不能进行此操作", 10))
@@ -203,7 +204,7 @@ async def test_forum_permission_blocks_when_can_post_zero():
     raise AssertionError("can_post=0 时应抛出 RuntimeError")
 
 
-async def test_forum_permission_allows_when_can_post_one():
+async def _check_forum_permission_allows_when_can_post_one():
     post = make_post(kw="建筑")
     page = FakePermissionPage(_permission_body(1))
     await post._check_forum_permission(page, "建筑")
@@ -219,7 +220,7 @@ def test_forum_permission_regex_parses_can_post():
     print("✅ 贴吧权限响应字段解析校验通过")
 
 
-async def test_ai_declaration_checks_checked_state():
+async def _check_ai_declaration_checks_checked_state():
     """AI 声明必须校验 checked 状态；控件缺失时只告警不谎报。"""
     post = make_post()
 
@@ -250,7 +251,7 @@ async def test_ai_declaration_checks_checked_state():
     print("✅ 贴吧 AI 声明选中态校验通过")
 
 
-async def test_ai_declaration_missing_control_is_not_faked():
+async def _check_ai_declaration_missing_control_is_not_faked():
     """找不到控件时不能谎报已勾选，也不应抛错中断发布。"""
     post = make_post()
     page = FakePage()
@@ -311,7 +312,7 @@ def test_post_url_extractors():
     print("✅ 链接与 tid 提取校验通过（忽略 post_id / 拒绝猜测）")
 
 
-async def test_response_tids():
+async def _check_response_tids():
     post_response = FakeResponse(
         "https://tieba.baidu.com/c/c/bawu/commit",
         "POST",
@@ -331,7 +332,7 @@ async def test_response_tids():
     print("✅ 发帖响应 tid 取证校验通过（只认 POST）")
 
 
-async def test_publish_post_from_response_tid():
+async def _check_publish_post_from_response_tid():
     post = make_post()
     page = FakePage()
     page.attach(post)
@@ -345,7 +346,7 @@ async def test_publish_post_from_response_tid():
     print("✅ 发帖响应 tid → 公开链接校验通过")
 
 
-async def test_publish_post_hidden_detail_link():
+async def _check_publish_post_hidden_detail_link():
     post = make_post()
     anchor = FakeAnchor(
         "/p/11168623528",
@@ -362,7 +363,7 @@ async def test_publish_post_hidden_detail_link():
     print("✅ 成功 toast + 标题匹配隐藏 /p/ 链接校验通过")
 
 
-async def test_success_without_link_fails_closed():
+async def _check_success_without_link_fails_closed():
     post = make_post()
     page = FakePage(success=True)
     page.attach(post)
@@ -379,7 +380,7 @@ async def test_success_without_link_fails_closed():
     raise AssertionError("成功提示但无 /p/ 证据应抛出 RuntimeError")
 
 
-async def test_find_post_url_ignores_known_old_tid():
+async def _check_find_post_url_ignores_known_old_tid():
     post = make_post()
     post.known_tids = {"11168623528"}
     old = FakeAnchor("/p/11168623528", TITLE)
@@ -390,7 +391,7 @@ async def test_find_post_url_ignores_known_old_tid():
     print("✅ 旧帖 ID 隔离与本期标题匹配校验通过")
 
 
-async def test_dry_run_never_clicks_publish():
+async def _check_dry_run_never_clicks_publish():
     async def noop(*args, **kwargs):
         return None
 
@@ -426,7 +427,7 @@ async def test_dry_run_never_clicks_publish():
         tu.set_init_script = real_set_init_script
 
 
-async def test_e2e_fill_flow_only():
+async def _check_e2e_fill_flow_only():
     """可选真实填写流程；必须显式开启，且始终 dry_run，不点击发布。"""
     if os.environ.get("TIEBA_E2E") != "1":
         print("⚠️ 跳过真实 E2E（默认关闭，设置 TIEBA_E2E=1 才启用）")
@@ -438,6 +439,41 @@ async def test_e2e_fill_flow_only():
     print("✅ 贴吧填写流程 E2E 验证通过（未自动发布）")
 
 
+class TestTiebaUploaderAsync(unittest.IsolatedAsyncioTestCase):
+    async def test_forum_permission_blocks_when_can_post_zero(self):
+        await _check_forum_permission_blocks_when_can_post_zero()
+
+    async def test_forum_permission_allows_when_can_post_one(self):
+        await _check_forum_permission_allows_when_can_post_one()
+
+    async def test_ai_declaration_checks_checked_state(self):
+        await _check_ai_declaration_checks_checked_state()
+
+    async def test_ai_declaration_missing_control_is_not_faked(self):
+        await _check_ai_declaration_missing_control_is_not_faked()
+
+    async def test_response_tids(self):
+        await _check_response_tids()
+
+    async def test_publish_post_from_response_tid(self):
+        await _check_publish_post_from_response_tid()
+
+    async def test_publish_post_hidden_detail_link(self):
+        await _check_publish_post_hidden_detail_link()
+
+    async def test_success_without_link_fails_closed(self):
+        await _check_success_without_link_fails_closed()
+
+    async def test_find_post_url_ignores_known_old_tid(self):
+        await _check_find_post_url_ignores_known_old_tid()
+
+    async def test_dry_run_never_clicks_publish(self):
+        await _check_dry_run_never_clicks_publish()
+
+    async def test_e2e_fill_flow_only(self):
+        await _check_e2e_fill_flow_only()
+
+
 def main():
     test_empty_title_raises()
     test_empty_body_raises()
@@ -445,17 +481,17 @@ def main():
     test_fid_takes_precedence_over_kw()
     test_post_url_extractors()
     async_tests = [
-        test_response_tids(),
-        test_forum_permission_blocks_when_can_post_zero(),
-        test_forum_permission_allows_when_can_post_one(),
-        test_ai_declaration_checks_checked_state(),
-        test_ai_declaration_missing_control_is_not_faked(),
-        test_publish_post_from_response_tid(),
-        test_publish_post_hidden_detail_link(),
-        test_success_without_link_fails_closed(),
-        test_find_post_url_ignores_known_old_tid(),
-        test_dry_run_never_clicks_publish(),
-        test_e2e_fill_flow_only(),
+        _check_response_tids(),
+        _check_forum_permission_blocks_when_can_post_zero(),
+        _check_forum_permission_allows_when_can_post_one(),
+        _check_ai_declaration_checks_checked_state(),
+        _check_ai_declaration_missing_control_is_not_faked(),
+        _check_publish_post_from_response_tid(),
+        _check_publish_post_hidden_detail_link(),
+        _check_success_without_link_fails_closed(),
+        _check_find_post_url_ignores_known_old_tid(),
+        _check_dry_run_never_clicks_publish(),
+        _check_e2e_fill_flow_only(),
     ]
     for coro in async_tests:
         asyncio.run(coro)

@@ -1,25 +1,24 @@
 # -*- coding: utf-8 -*-
 """「河狸云 AI 能力分享」独立个人 IP 内容线：小红书 + 微信公众号，只存草稿。
 
-2026-12-22 用户定版：平台只有两条线——个人 IP（小红书/公众号/X）与通用内容
-（意枢/知枢/蓝枢）；今日头条(7)回通用随机池，X 走 x_thread_prepare.py + ego。
+2026-12-23 用户定版：只有两条线——个人 IP（小红书/公众号/X）与通用宣发（河狸云全产品）；今日头条(7)回通用随机池，X 走 x_thread_prepare.py + ego。
 
 与主线 `publish_episode.py` 完全隔离：
 
 - 微信公众号、小红书用于打造个人 IP，必须精细化：每天只发一条
-  （同一份内容分别存两个平台的草稿），比蓝枢主线更精炼，不重复发布蓝枢内容。
-- 通用内容线（意枢/知枢/蓝枢）随机抽台发布；小红书 2026-12-22 用户确认账号已恢复，
+  （同一份内容分别存两个平台的草稿），比通用宣发主线更精炼，不重复发布通用宣发内容。
+- 通用宣发线覆盖河狸云全产品与在研功能，随机抽台发布；小红书 2026-12-22 用户确认账号已恢复，
   封禁拦截已解除，但小红书仍只走本个人 IP 线，不进通用随机池。
-- 本内容线**不指定（不提及）蓝枢**，只讲河狸云的 AI 能力分享，每日单独指定内容。
+- 本内容线**不提具体产品功能清单**，只讲个人判断与 AI 落地思考，每日单独指定内容。
 - 各平台发**同一份内容**，都**只存草稿**，绝不点击「发布 / 发表 / 发送」。
-- 今日头条（7）2026-11-27 起从蓝枢主线剥离，改由本内容线承接：
+- 今日头条（7）2026-11-27 起曾从通用宣发线剥离，2026-12-22 已回通用随机池：
   走编辑器自动保存（save=0）进草稿箱，不点「预览并发布」。
 - 默认全程无头浏览器，不干扰用户工作。
 
 素材约定（每天一个目录，由人工/上游生成）：
 
-    河狸云蓝枢_自媒体物料包/AI能力分享内容线/<YYYY-MM-DD>/
-        内容.md            # 首行 # 标题，随后是正文；不得出现「蓝枢」
+    河狸云_通用宣发物料包/AI能力分享内容线/<YYYY-MM-DD>/
+        内容.md            # 首行 # 标题，随后是正文；不得出现通用宣发品牌词
         *.png / *.jpg     # 配图（小红书图集 / 公众号正文图与封面）
 
 用法：
@@ -65,19 +64,19 @@ from myUtils import postVideo  # noqa: E402
 from myUtils import preflight  # noqa: E402
 from scripts import compliance_check as cc  # noqa: E402
 
-MATERIAL_ROOT = content_lines.require_path("personal", "material_root") / "AI能力分享内容线"
+MATERIAL_ROOT = content_lines.require_path("personal", "ip_material_root")
 CONTENT_LINE = "河狸云AI能力分享（个人IP）"
 ALLOWED_PLATFORMS = (1, 12)  # 小红书 / 微信公众号；今日头条(7) 2026-12-22 起回通用内容线
 PLATFORM_LABELS = {1: "小红书", 12: "微信公众号"}
 
-# 独立内容线独有的红线：正文/标题不得出现「蓝枢」及其产品名。
-# 用户明确要求「不指定蓝枢」，这里在零容忍词之外单独加一道闸门。
+# 独立内容线独有的红线：正文/标题不得出现通用宣发品牌词与具体产品名。
+# 用户明确要求个人 IP 不提具体产品功能清单，这里在零容忍词之外单独加一道闸门。
 BRAND_EXCLUSIONS = content_lines.forbidden_brand_terms("personal")
 
 # 小红书标题 20 字、头条 30 字、公众号 64 字
 TITLE_LIMITS = {1: (1, 20), 7: (1, 30), 12: (1, 64)}
 
-# 个人 IP 线比蓝枢母本更精炼：去掉 Markdown 标记与话题标签后，
+# 个人 IP 线比通用宣发母本更精炼：去掉 Markdown 标记与话题标签后，
 # 中文正文 180~320 字、最多 3 个自然段、最多 1 个小标题。
 BODY_CHAR_RANGE = (180, 320)
 MAX_PARAGRAPHS = 3
@@ -89,9 +88,9 @@ PARAGRAPH_SIMILARITY_LIMIT = 0.72
 SENTENCE_SIMILARITY_LIMIT = 0.84
 MIN_COMPARE_SENTENCE_CHARS = 14
 
-# 个人 IP 不得复用蓝枢主线物料；目录名是历史约定，不靠文件名猜。
+# 个人 IP 不得复用通用宣发主线物料；目录名是历史约定，不靠文件名猜。
 MAINLINE_MATERIAL_MARKERS = content_lines.forbidden_material_markers("personal")
-MAINLINE_TEXT_ROOT = content_lines.require_path("lanxu", "material_root") / "文案合集"
+MAINLINE_TEXT_ROOT = content_lines.require_path("general", "material_root") / "文案合集"
 CONTENT_LINE_ROOT_NAME = "AI能力分享内容线"
 PUBLISHED_LOG = PROJECT_DIR / "logs" / "ai_share_published.json"
 
@@ -259,7 +258,7 @@ def _find_repetition(title: str, body: str, current_dir: Path) -> List[str]:
         normalized = _normalize_text(raw)
         history_title = _historical_title(label, raw)
         if history_title and _similarity(title, history_title) >= TITLE_SIMILARITY_LIMIT:
-            return [f"标题与{label}高度相似，个人 IP 不得重复发布蓝枢/历史选题"]
+            return [f"标题与{label}高度相似，个人 IP 不得重复发布通用宣发/历史选题"]
         if len(current_title) >= 8 and current_title in normalized:
             return [f"本期标题出现在{label}正文中，疑似复用主线内容"]
 
@@ -275,7 +274,7 @@ def _find_repetition(title: str, body: str, current_dir: Path) -> List[str]:
         history_paragraphs = _paragraphs(raw)
         for paragraph in current_paragraphs:
             if any(_similarity(paragraph, old) >= PARAGRAPH_SIMILARITY_LIMIT for old in history_paragraphs):
-                return [f"正文段落与{label}高度相似，疑似压缩改写蓝枢母本"]
+                return [f"正文段落与{label}高度相似，疑似压缩改写通用宣发母本"]
     return []
 
 
@@ -345,7 +344,7 @@ def precheck(day_dir: Path, platforms: List[int]) -> Dict[str, Any]:
     warnings: List[str] = []
     for word in BRAND_EXCLUSIONS:
         if word in text:
-            problems.append(f"个人 IP 内容线禁止出现「{word}」（不指定蓝枢）")
+            problems.append(f"个人 IP 内容线禁止出现「{word}」（不提具体产品）")
     for word in (*cc.BANNED_WORDS, *content_lines.extra_banned_terms("personal")):
         if word in text:
             problems.append(f"命中零容忍词：{word}")
@@ -367,7 +366,7 @@ def precheck(day_dir: Path, platforms: List[int]) -> Dict[str, Any]:
     if not (low <= body_chars <= high):
         problems.append(
             f"正文 {body_chars} 个中文字符，个人 IP 要求 {low}~{high}，"
-            "不得把蓝枢长文压缩后重发"
+            "不得把通用宣发长文压缩后重发"
         )
     paragraphs = _paragraphs(content["body"])
     if len(paragraphs) > MAX_PARAGRAPHS:

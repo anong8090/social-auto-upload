@@ -20,8 +20,8 @@ from save_all_5_toutiao_drafts import (
 
 COOKIE, _ = get_platform_account(7)
 SHOT = BASE / 'logs' / 'screenshots'
-DOCS = BASE / '河狸云蓝枢_自媒体物料包' / '文案合集' / '13_设计变更后图纸怎么跟_一稿五投'
-IMGS = BASE / '河狸云蓝枢_自媒体物料包' / '图片素材' / '13_设计变更后图纸怎么跟'
+DOCS = BASE / '河狸云_通用宣发物料包' / '文案合集' / '13_设计变更后图纸怎么跟_一稿五投'
+IMGS = BASE / '河狸云_通用宣发物料包' / '图片素材' / '13_设计变更后图纸怎么跟'
 MD = DOCS / '母本B_四平台精炼长文_设计变更后图纸怎么跟.md'
 COVER = IMGS / '01_16x9_头图封面_设计变更后图纸怎么跟.png'
 INLINE = [IMGS / '02_16x9_内文图1_设计变更后图纸怎么跟.png',

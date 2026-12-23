@@ -20,7 +20,10 @@ import sys
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
-MATERIAL_ROOT = PROJECT_DIR / "河狸云蓝枢_自媒体物料包" / "AI能力分享内容线"
+sys.path.insert(0, str(PROJECT_DIR / "omnipost"))
+from myUtils import content_lines  # noqa: E402
+
+MATERIAL_ROOT = content_lines.require_path("personal", "ip_material_root")
 
 # 判断骨架：一个簇 = 一个可独立成立的判断。关键词必须是该判断独有的术语，
 # 通用词（如「系统」「业务」「模型」）不入簇，否则到处命中。

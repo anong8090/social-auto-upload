@@ -7,7 +7,7 @@
 2. 企鹅号/大鱼号公开链接判定：后台编辑页、写稿页不得冒充公开链接。
 3. 企鹅号链接采集的标题匹配必须精确到本期标题，旧稿不得匹配。
 4. 合规闸门：企鹅号（15）缺 2 张内文图必须拦截。
-5. `[[插图N]]` 标记：企鹅号母本按位置生成标记，其余平台不生成。
+5. `[[插图N]]` 标记：仅支持按锚点插图的平台（5/8/9/14/15）生成，其余平台不得泄漏标记。
 6. 上传器代填模式不得自动点击发布。
 
 运行：
@@ -15,7 +15,6 @@
 """
 from __future__ import annotations
 
-import asyncio
 import os
 import sys
 from pathlib import Path
@@ -35,7 +34,7 @@ from uploader.qiehao_uploader.main import (  # noqa: E402
     _title_match,
 )
 
-MATERIAL_ROOT = OMNIPOST_DIR.parent / "河狸云蓝枢_自媒体物料包"
+MATERIAL_ROOT = OMNIPOST_DIR.parent / "河狸云_通用宣发物料包"
 EPISODE = "16"
 
 
@@ -267,8 +266,12 @@ def test_inline_markers_only_for_supported_platforms():
     # 大鱼号已改为按标记把图片插到母本指定位置
     assert "[[插图1]]" in assets["long_body_by_platform"][14]
 
+    # 百家号、搜狐号也已支持按标记插图
+    for ptype in (5, 8):
+        assert "[[插图1]]" in assets["long_body_by_platform"][ptype], f"平台 {ptype} 应带插图标记"
+
     # 其余长文平台不得出现标记，否则标记会被原样发到线上
-    for ptype in (5, 8, 13):
+    for ptype in (13,):
         body = assets["long_body_by_platform"].get(ptype, "")
         assert "[[插图" not in body, f"平台 {ptype} 不应带插图标记"
     print("✅ 插图标记只对支持精确插图的平台生成")
@@ -318,7 +321,7 @@ class _FakePlaywright:
             raise AssertionError("离线测试不得启动浏览器")
 
 
-async def test_qiehao_dry_run_never_clicks_publish():
+def test_qiehao_dry_run_never_clicks_publish():
     post = QiehaoPost(
         title="会审后的修改，为什么总传不到现场？",
         body="测试正文",
@@ -334,7 +337,7 @@ async def test_qiehao_dry_run_never_clicks_publish():
     print("✅ 企鹅号预览模式不进入发布路径")
 
 
-async def test_qiehao_prepare_only_never_clicks_publish():
+def test_qiehao_prepare_only_never_clicks_publish():
     """代填模式只允许人工点发布：上传器自身不得点击发布按钮。"""
     post = QiehaoPost(
         title="会审后的修改，为什么总传不到现场？",
@@ -413,7 +416,7 @@ def test_toutiao_force_cannot_bypass_republish_guard():
     source = (OMNIPOST_DIR / "scripts" / "publish_episode.py").read_text(encoding="utf-8")
     assert "REPUBLISH_FORBIDDEN_PLATFORMS = (7,)" in source
     assert "--force-retry-failed" in source
-    assert "find_any_attempt_record(DB_PATH, args.episode, ptype)" in source
+    assert "find_any_attempt_record(" in source and "content_line=args.content_line" in source
     assert "普通 --force 不再放行" in source
     print("✅ 今日头条 --force 不再绕过防重发闸门")
 
@@ -619,27 +622,25 @@ def test_sohu_upload_respects_global_headless_setting():
 
 
 def test_auto_pool_includes_sohu_and_zhihu():
-    """搜狐号、知乎已放回主线随机池（2026-12-17 用户明确）。"""
-    source = (OMNIPOST_DIR / "scripts/publish_episode.py").read_text(encoding="utf-8")
-    assert "AUTO_PUBLISHABLE_PLATFORMS = (5, 8, 9, 11, 15)" in source
-    assert 8 in pe.AUTO_PUBLISHABLE_PLATFORMS
-    assert 9 in pe.AUTO_PUBLISHABLE_PLATFORMS
-    print("✅ 主线随机选台：搜狐号、知乎已放回候选池")
+    """搜狐号、知乎、今日头条、网易号、大鱼号均在通用随机池内。"""
+    assert pe.AUTO_PUBLISHABLE_PLATFORMS == (5, 7, 8, 9, 11, 13, 14, 15)
+    assert 10 not in pe.AUTO_PUBLISHABLE_PLATFORMS
+    print("✅ 主线随机选台：搜狐号、知乎、头条、网易、大鱼均在候选池")
 
 
-def test_daily_tieba_pair_and_toutiao_stays_out_of_auto():
-    """每天固定两个贴吧；头条不进 auto，显式指定时默认代填而不是 save=0。"""
+def test_daily_tieba_pair_and_toutiao_prepare_only_default():
+    """每天固定两个贴吧；头条在通用随机池内，默认代填而不是 save=0。"""
     import sqlite3
     import tempfile
     from types import SimpleNamespace
 
     from myUtils import publish_record as pr
 
-    assert pe.AUTO_PUBLISHABLE_PLATFORMS == (5, 8, 9, 11, 15)
+    assert pe.AUTO_PUBLISHABLE_PLATFORMS == (5, 7, 8, 9, 11, 13, 14, 15)
     # 知乎、搜狐已放回主线：显式指定应正常放行，不再被硬拦截。
     zhihu_jobs = pe.resolve_jobs(SimpleNamespace(platforms="9", force=True), "38")
     assert [job["platform_type"] for job in zhihu_jobs] == [9]
-    assert 7 not in pe.AUTO_PUBLISHABLE_PLATFORMS
+    assert 7 in pe.AUTO_PUBLISHABLE_PLATFORMS
     assert 10 not in pe.AUTO_PUBLISHABLE_PLATFORMS
     assert pe.default_tieba_bars() == ["建筑", "土木工程"]
     assert pe.default_tieba_bars({"建筑"}) == ["土木工程", "市政工程"]
@@ -700,13 +701,9 @@ def test_daily_tieba_pair_and_toutiao_stays_out_of_auto():
         no_tieba = SimpleNamespace(platforms="5,11", count=5, seed=None, tieba_kw="")
         assert [job["platform_type"] for job in pe.resolve_jobs(no_tieba, "40")] == [5, 11]
 
-        toutiao = SimpleNamespace(platforms="7", count=5, seed=None, tieba_kw="")
-        try:
-            pe.resolve_jobs(toutiao, "40")
-        except SystemExit as exc:
-            assert "今日头条" in str(exc)
-        else:
-            raise AssertionError("头条不接受主线任务")
+        toutiao = SimpleNamespace(platforms="7", count=5, seed=None, tieba_kw="", force=True)
+        toutiao_jobs = pe.resolve_jobs(toutiao, "40")
+        assert [job["platform_type"] for job in toutiao_jobs] == [7]
     finally:
         pe.preflight.pick_random_platforms = original_pick
         pe.publish_record.tieba_published_state = original_state
@@ -715,7 +712,7 @@ def test_daily_tieba_pair_and_toutiao_stays_out_of_auto():
     assert "use_prepare = ptype == TOUTIAO_PLATFORM and not args.toutiao_save_draft" in source
     assert "未发送保存请求、未点击发布" in source
     assert "ptype == TIEBA_PLATFORM and not args.force" in source
-    print("✅ 每日两个贴吧写入选台；头条退出 auto，默认代填")
+    print("✅ 每日两个贴吧写入选台；头条在池内且默认代填")
 
 
 def test_ai_share_xhs_readback_regressions():
@@ -741,9 +738,9 @@ def test_ai_share_xhs_readback_regressions():
 
 
 def test_ai_share_content_line_is_draft_only_and_brand_free():
-    """独立内容线：只存草稿、只走 1/7/12、不提蓝枢，且不改主线封禁表。"""
+    """独立内容线：只存草稿、只走 1/12、不提具体产品，且不改主线封禁表。"""
     source = (OMNIPOST_DIR / "scripts/publish_ai_share.py").read_text(encoding="utf-8")
-    assert "ALLOWED_PLATFORMS = (1, 7, 12)" in source, "独立内容线只允许小红书、头条和公众号"
+    assert "ALLOWED_PLATFORMS = (1, 12)" in source, "独立内容线只允许小红书和公众号"
     assert 'for forbidden in ("--publish", "--no-draft", "--direct")' in source
     assert "is_draft=True" in source, "草稿调用必须显式传入草稿模式"
     from myUtils import content_lines
@@ -758,11 +755,10 @@ def test_ai_share_content_line_is_draft_only_and_brand_free():
     assert "preflight.BANNED_PLATFORMS[" not in source, (
         "独立脚本不得写入/改动主线的封禁拦截表"
     )
-    # 主线仍保留小红书硬拦截，随机池不含小红书
-    from myUtils import preflight
-    assert 1 in preflight.BANNED_PLATFORMS, "主线必须继续硬拦截小红书"
-    assert 1 not in preflight.DEFAULT_POOL, "主线随机 5 平台池不得含小红书"
-    print("✅ 独立内容线：只存草稿 + 只走 1/7/12 + 不提蓝枢 + 主线封禁不受影响")
+    # 小红书账号已恢复，但只走个人 IP 线，仍不进通用随机池
+    assert 1 not in pe.AUTO_PUBLISHABLE_PLATFORMS, "通用随机池不得含小红书"
+    assert 12 in pe.MAINLINE_FORBIDDEN_PLATFORMS, "公众号继续对通用线硬拦截"
+    print("✅ 独立内容线：只存草稿 + 只走 1/12 + 不提具体产品 + 通用池不含小红书")
 
 
 def test_ai_share_personal_ip_is_concise_daily_and_not_mainline_repost():
@@ -773,7 +769,7 @@ def test_ai_share_personal_ip_is_concise_daily_and_not_mainline_repost():
     src = (OMNIPOST_DIR / "scripts/publish_ai_share.py").read_text(encoding="utf-8")
     ag = (OMNIPOST_DIR.parent / "AGENTS.md").read_text(encoding="utf-8")
     assert "打造个人 IP" in ag and "每天只发一条" in ag
-    assert "比蓝枢主线更精炼" in ag and "不得重复发布蓝枢内容" in ag
+    assert "比通用宣发主线更精炼" in ag and "不得重复发布通用宣发内容" in ag
     assert "BODY_CHAR_RANGE = (180, 320)" in src
     assert "MAX_PARAGRAPHS = 3" in src and "MAX_SUBHEADINGS = 1" in src
     assert "_assert_one_daily_content" in src and "_find_repetition" in src
@@ -842,7 +838,7 @@ def test_ai_share_personal_ip_is_concise_daily_and_not_mainline_repost():
 
             (day / "内容.md").write_text(body, encoding="utf-8")
             (day / "配图.png").unlink()
-            outside = OMNIPOST_DIR.parent / "河狸云蓝枢_自媒体物料包" / "品牌标准资产" / "official_logo_transparent.png"
+            outside = OMNIPOST_DIR.parent / "河狸云_通用宣发物料包" / "品牌标准资产" / "official_logo_transparent.png"
             assert outside.exists(), "缺少用于验证配图闸门的主线素材"
             try:
                 ai._assert_distinct_images([str(outside)], day)
@@ -879,15 +875,15 @@ def main():
     test_sohu_ai_declaration_wording_matches_page()
     test_sohu_upload_respects_global_headless_setting()
     test_auto_pool_includes_sohu_and_zhihu()
-    test_daily_tieba_pair_and_toutiao_stays_out_of_auto()
+    test_daily_tieba_pair_and_toutiao_prepare_only_default()
     test_link_collector_item_id_and_public_guard()
     test_qiehao_title_match_exact()
     test_compliance_blocks_missing_inline_images()
     test_compliance_blocks_banned_words()
     test_inline_markers_only_for_supported_platforms()
     test_inline_markers_not_counted_in_body_length()
-    asyncio.run(test_qiehao_dry_run_never_clicks_publish())
-    asyncio.run(test_qiehao_prepare_only_never_clicks_publish())
+    test_qiehao_dry_run_never_clicks_publish()
+    test_qiehao_prepare_only_never_clicks_publish()
     test_toutiao_force_cannot_bypass_republish_guard()
     test_check_only_does_not_touch_database()
     test_check_only_and_dry_run_are_distinct()

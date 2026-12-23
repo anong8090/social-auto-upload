@@ -82,7 +82,7 @@
     <el-dialog v-model="productDialogVisible" :title="productEditing ? '编辑产品' : '新建产品'" width="420px">
       <el-form :model="productForm" label-width="100px">
         <el-form-item label="产品名称">
-          <el-input v-model="productForm.name" placeholder="例如：河狸云蓝枢" />
+          <el-input v-model="productForm.name" placeholder="例如：瑞信河狸云" />
         </el-form-item>
         <el-form-item label="产品描述">
           <el-input v-model="productForm.description" type="textarea" :rows="3" placeholder="产品一句话介绍" />

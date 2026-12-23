@@ -18,8 +18,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict
 
-SCRIPTS_DIR = Path(__file__).resolve().parent
-OMNIPOST_DIR = SCRIPTS_DIR.parent
+OMNIPOST_DIR = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = OMNIPOST_DIR / "scripts"
 sys.path.insert(0, str(OMNIPOST_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR))
 
@@ -144,7 +144,7 @@ def _remote_item(
     }
 
 
-def test_revision_snapshot_selection() -> None:
+def _check_revision_snapshot_selection() -> None:
     """同步主流程必须采用 rev 更高的复核台快照，再统一回写一次。"""
     from unittest.mock import patch
 
@@ -185,7 +185,7 @@ def test_revision_snapshot_selection() -> None:
         check("两次快照读取后只回写一次", len(snapshots) == 0, str(snapshots))
 
 
-def test_stale_revision_dedupe() -> None:
+def _check_stale_revision_dedupe() -> None:
     """飞书写后短暂返回同一批 record_id 时，合并而非误判重复证据ID。"""
     original = review_sync._run_lark
     rows = [
@@ -366,13 +366,19 @@ def main() -> int:
             check("旧库 review_status 投影为空", legacy_records[0]["review_status"] is None, str(legacy_records))
 
             print("\n[6] 飞书旧 rev 快照收敛")
-            test_revision_snapshot_selection()
-            test_stale_revision_dedupe()
+            _check_revision_snapshot_selection()
+            _check_stale_revision_dedupe()
     finally:
         review_sync._batch_update = original
 
     print(f"\n结果：PASS={PASS} FAIL={FAIL}")
     return 0 if FAIL == 0 else 1
+
+
+def test_review_sync_all() -> None:
+    global PASS, FAIL
+    PASS = FAIL = 0
+    assert main() == 0
 
 
 if __name__ == "__main__":
