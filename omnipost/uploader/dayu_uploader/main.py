@@ -453,6 +453,9 @@ class DayuPost(object):
                 ok = await self._try_inline_image(page, image_path)
                 if not ok:
                     raise RuntimeError(f"大鱼号内文图插入失败，禁止带病发布: {image_path}")
+                # 弹窗切换会重置 UEditor 光标到最后，必须在下一次输入前重新把光标
+                # 放回刚插完的图后，否则后续正文会全挤到文末、插图变成「全堆文末」。
+                await self._place_caret_after_last_image(page, editor, frame)
                 dayu_logger.success(f"已插入大鱼号内文图 {marker_no}: {image_path}")
 
         await page.wait_for_timeout(900)
@@ -474,6 +477,11 @@ class DayuPost(object):
                 f"大鱼号内文图不足：正文需 {expected_inline_count} 张，"
                 f"编辑器实际 {editor_img_count} 张，禁止存草稿"
             )
+        position_error = await self._verify_inline_image_positions(
+            page, editor, frame, self.body, expected_inline_count
+        )
+        if position_error:
+            raise RuntimeError(f"大鱼号内文图位置校验失败：{position_error}，禁止存草稿")
         dayu_logger.info(
             f"已填写大鱼号正文，长度={len(self.body)}，编辑器实际={len(actual)}，"
             f"插图 {inline_index} 张 / 编辑器图片 {editor_img_count} 张"
@@ -785,6 +793,75 @@ class DayuPost(object):
         if not new_src or new_src == old_src:
             return False
         return await self._has_uploaded_cover(page)
+
+    @staticmethod
+    async def _place_caret_after_last_image(page: Page, editor, frame) -> None:
+        """把 UEditor 光标放回最后一张图之后，避免弹窗抢焦点导致后续文本堆文末。"""
+        target = frame if frame is not None else page
+        try:
+            await target.evaluate(
+                """(sel) => {
+                    const root = document.querySelector(sel) || document.body;
+                    const imgs = [...root.querySelectorAll('img')];
+                    const last = imgs[imgs.length - 1];
+                    if (!last) return false;
+                    const p = last.closest('p') || last.parentElement;
+                    const range = document.createRange();
+                    range.setStartAfter(last);
+                    range.collapse(true);
+                    const sel = window.getSelection();
+                    sel.removeAllRanges();
+                    sel.addRange(range);
+                    root.focus();
+                    return true;
+                }""",
+                FRAME_EDITOR_SELECTOR if frame is not None else EDITOR_SELECTOR,
+            )
+        except Exception as exc:
+            dayu_logger.warning(f"大鱼号插图后重定位光标失败: {exc}")
+
+    @staticmethod
+    async def _verify_inline_image_positions(
+        page: Page, editor, frame, body: str, expected_count: int
+    ) -> str:
+        """校验每张内文图都夹在正文段落之间，而不是全堆在文末。
+
+        返回空字符串表示通过；否则返回具体失败原因，由调用方 fail-closed。
+        """
+        target = frame if frame is not None else page
+        try:
+            nodes = await target.evaluate(
+                r"""(sel) => {
+                    const root = document.querySelector(sel) || document.body;
+                    return [...root.children].map((el, i) => ({
+                        i,
+                        text: (el.innerText || '').replace(/[\s\u00a0\u200b]/g, ''),
+                        imgCount: el.querySelectorAll('img').length,
+                    }));
+                }""",
+                FRAME_EDITOR_SELECTOR if frame is not None else EDITOR_SELECTOR,
+            )
+        except Exception as exc:
+            return f"无法读取编辑器节点顺序: {exc}"
+
+        body_lines = [
+            ln.strip() for ln in (body or "").splitlines()
+            if ln.strip() and not re.fullmatch(r"\s*\[\[插图\d+\]\]\s*", ln)
+        ]
+        if len(body_lines) < 3:
+            return ""
+        first_key, last_key = body_lines[0][:10], body_lines[-1][:10]
+        first_idx = next((n["i"] for n in nodes if first_key in n["text"]), -1)
+        last_idx = next((n["i"] for n in nodes if last_key in n["text"]), -1)
+        if first_idx < 0 or last_idx < 0:
+            return "正文首尾段落未回读命中"
+        image_nodes = [n for n in nodes if n["imgCount"] > 0]
+        if len(image_nodes) < expected_count:
+            return f"图片节点不足 {expected_count} 个（实际 {len(image_nodes)}）"
+        tail_images = [n for n in image_nodes if n["i"] > last_idx]
+        if len(tail_images) > 1 or (len(tail_images) == 1 and expected_count > 1):
+            return f"{len(tail_images)} 张图堆在最后一段之后（共 {len(image_nodes)} 张）"
+        return ""
 
     async def _try_inline_image(self, page: Page, image_path: str) -> bool:
         """内文图：走 UEditor 工具栏「图片」按钮 →「添加本地图片」→ 确认。

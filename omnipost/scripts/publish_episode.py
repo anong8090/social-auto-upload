@@ -651,17 +651,17 @@ def export_manual_package(
         "",
         "## 为什么是内容包而不是自动发布",
         "",
-        "该平台已列入「禁止自动化发布」名单。自动化写入后台存在误发、误判营销号的风险，",
-        "因此本工具只把内容整理成可直接照抄的文件，发布动作由人工完成。",
+        "统一入口默认只走 ego，不启动 Playwright。本工具把内容整理成可直接照抄的文件，",
+        "由 ego-browser 或人工在平台后台填写；发布动作不在此脚本内自动完成。",
         "",
         "## 发布步骤",
         "",
-        "1. 打开平台创作后台的图文发布页；",
+        "1. 用 ego-browser 打开平台创作后台的图文发布页；",
         "2. 标题直接粘贴 `标题.txt`；",
         "3. 正文粘贴 `正文.md`（已是纯文本，无 Markdown 标记）；",
         "4. 按下面的顺序上传配图；",
         "5. 勾选平台要求的 AI 声明；",
-        "6. 人工确认无误后点击发布。",
+        "6. 人工预览确认后再发布，脚本不会自动点发布。",
         "",
         "## 配图上传顺序",
         "",
@@ -712,8 +712,43 @@ def resolve_jobs(args, episode: str) -> List[Dict[str, Any]]:
 
     auto：从通用随机池抽取，贴吧不占名额、另行追加两个吧。
     显式平台：按传入顺序；包含贴吧且没写 `--tieba-kw` 时，同样用每天的两个吧。
+
+    每天配额封顶（2026-12-23 用户明确「每天发 5 篇就好了，不用多发」）：
+    同一期已成功发布的平台数与贴吧数先从配额里扣掉，重跑/补发只补剩余名额，
+    不会因为首轮失败平台再跑一轮就多发出第 6 篇。`--force` 是显式人工覆盖，不封顶。
     """
+    content_line = getattr(args, "content_line", "lanxu") or "lanxu"
+    force = bool(getattr(args, "force", False))
+    daily_platforms = int(getattr(args, "count", 3))
+    daily_tieba = len(FIXED_TIEBA_BARS)
     explicit_bars = parse_tieba_bars(getattr(args, "tieba_kw", "") or "")
+    named, unscoped = publish_record.tieba_published_state(
+        DB_PATH, episode, content_line=content_line
+    )
+    published_types: set[int] = set()
+    platform_slots = daily_platforms
+    tieba_slots = daily_tieba
+    if not force:
+        counts = publish_record.episode_published_counts(
+            DB_PATH, episode, content_line=content_line
+        )
+        if counts is None:
+            raise SystemExit("❌ 无法读取该期已发布记录，拒绝选台以免超出每天配额")
+        published_types = counts["platform_types"]
+        platform_slots = max(0, daily_platforms - len(published_types))
+        tieba_slots = max(0, daily_tieba - counts["tieba_count"])
+        if platform_slots == 0 and tieba_slots == 0:
+            print(
+                f"✅ 该期已发满每天 {daily_platforms + daily_tieba} 篇配额"
+                f"（平台 {len(published_types)} + 贴吧 {counts['tieba_count']}），本轮不再新增任务"
+            )
+            setattr(args, "_daily_quota_full", True)
+            return []
+        if platform_slots < daily_platforms or tieba_slots < daily_tieba:
+            print(
+                f"📊 该期已发 {len(published_types)} 平台 + {counts['tieba_count']} 贴吧，"
+                f"本轮只补剩余配额：平台 {platform_slots} 个 + 贴吧 {tieba_slots} 个"
+            )
     if args.platforms != "auto":
         requested = [int(x) for x in str(args.platforms).split(",") if x.strip()]
         forbidden = [p for p in requested if p in MAINLINE_FORBIDDEN_PLATFORMS]
@@ -721,46 +756,54 @@ def resolve_jobs(args, episode: str) -> List[Dict[str, Any]]:
             reasons = "；".join(MAINLINE_FORBIDDEN_PLATFORMS[p] for p in forbidden)
             raise SystemExit(f"❌ 主线平台硬拦截：{reasons}")
         requested = [p for p in requested if p not in preflight.BANNED_PLATFORMS]
-        bars = explicit_bars or default_tieba_bars()
+        bars = explicit_bars or default_tieba_bars(named)
         jobs: List[Dict[str, Any]] = []
+        platform_added = 0
+        tieba_added = 0
         for ptype in requested:
             if ptype == TIEBA_PLATFORM:
                 for bar in bars:
+                    if tieba_added >= tieba_slots:
+                        break
                     jobs.append({"platform_type": ptype, "tieba_kw": bar})
-            else:
+                    tieba_added += 1
+            elif ptype in published_types:
+                continue
+            elif platform_added < platform_slots:
                 jobs.append({"platform_type": ptype, "tieba_kw": ""})
+                platform_added += 1
         return jobs
 
-    named, unscoped = publish_record.tieba_published_state(
-        DB_PATH, episode, content_line=args.content_line
-    )
     picked = preflight.pick_random_platforms(
         DB_PATH, Path(BASE_DIR),
-        count=args.count,
+        count=platform_slots,
         pool=AUTO_PUBLISHABLE_PLATFORMS,
-        exclude=MANUAL_PACKAGE_PLATFORMS,
+        exclude=tuple(MANUAL_PACKAGE_PLATFORMS) + tuple(published_types),
         seed=args.seed,
     )
-    # 随机池的平台数量有限，默认 count=5 不应当成「账号没绑够」。
+    # 随机池的平台数量有限，默认 count=3 不应当成「账号没绑够」。
     # 只在池内账号未就绪、实际抽不满时提醒。
-    expected = min(args.count, len(AUTO_PUBLISHABLE_PLATFORMS))
+    expected = min(platform_slots, len(AUTO_PUBLISHABLE_PLATFORMS) - len(published_types))
     if len(picked) < expected:
         print(
             f"⚠️ 随机池可用平台只有 {len(picked)} 个"
             f"（池内应有 {expected} 个，不含固定的 2 个贴吧）"
         )
     jobs = [{"platform_type": ptype, "tieba_kw": ""} for ptype in picked]
-    if explicit_bars:
-        bars = explicit_bars
+    if tieba_slots == 0:
+        bars: List[str] = []
+    elif explicit_bars:
+        bars = explicit_bars[:tieba_slots]
     elif unscoped:
         # 仍放进任务列表，由主循环按「未记录吧名」跳过并写进结果，不静默丢掉。
-        bars = list(FIXED_TIEBA_BARS)
+        bars = list(FIXED_TIEBA_BARS)[:tieba_slots]
         print("⚠️ 该期已有未记录吧名的贴吧成功发布，本轮贴吧任务会跳过，避免重复发帖")
     else:
-        bars = default_tieba_bars(named)
-        if len(bars) < 2:
+        available = default_tieba_bars(named)
+        bars = available[:tieba_slots]
+        if len(available) < tieba_slots:
             print(
-                f"⚠️ 该期还能发的贴吧只剩 {len(bars)} 个"
+                f"⚠️ 该期还能发的贴吧只剩 {len(available)} 个"
                 "（建筑 / 土木工程 / 市政工程中已发布的不再发）"
             )
     for bar in bars:
@@ -806,6 +849,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.set_defaults(draft=True)
     parser.add_argument("--verify-cookie", action="store_true", help="发布前真正开浏览器校验 cookie（慢）")
+    parser.add_argument(
+        "--browser-backend", choices=("ego", "legacy-playwright"), default="ego",
+        help="浏览器后端：默认 ego（只生成待发内容包，不启动 Playwright）；legacy-playwright 显式回退",
+    )
     parser.add_argument("--force", action="store_true", help="忽略已发布幂等检查；对今日头条仍按任意尝试记录拦截（需 --force-retry-failed）")
     parser.add_argument(
         "--force-retry-failed", action="store_true",
@@ -838,6 +885,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--rule-check", action="store_true", help="仅校验合规规则是否可信，不加载素材/不发布")
     args = parser.parse_args(argv)
 
+    if args.verify_cookie and args.browser_backend == "ego":
+        print("❌ --verify-cookie 需要浏览器校验，ego 后端不支持；请去掉该参数", file=sys.stderr)
+        return 2
+
     if args.content_line == "personal":
         parser.error("个人 IP 请使用 publish_ai_share.py 或 publish_ai_share_longform.py")
     if args.content_line == "general":
@@ -865,6 +916,14 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.toutiao_prepare_only and not args.draft:
         print("❌ --toutiao-prepare-only 不能与 --publish 同时使用（代填模式绝不点发布）", file=sys.stderr)
+        return 2
+
+    if args.browser_backend == "ego" and (
+        args.patch_existing_baijiahao_draft
+        or args.patch_existing_dayu_draft
+        or args.patch_existing_sohu_draft
+    ):
+        print("❌ 草稿修补需要打开平台编辑页，ego 后端不支持；请显式使用 --browser-backend legacy-playwright", file=sys.stderr)
         return 2
 
     if args.force_retry_failed and args.force:
@@ -907,6 +966,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         if job["platform_type"] not in platforms:
             platforms.append(job["platform_type"])
     if not jobs:
+        if getattr(args, "_daily_quota_full", False):
+            return 0
         print("❌ 没有可用平台")
         return 2
 
@@ -1150,7 +1211,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
 
         # 禁止自动发布的平台：只产出待发内容包，全程不启动浏览器
-        if ptype in MANUAL_PACKAGE_PLATFORMS:
+        if ptype in MANUAL_PACKAGE_PLATFORMS or args.browser_backend == "ego":
             if args.dry_run:
                 publish_record.finish_record(DB_PATH, history_id, publish_record.STATUS_PREVIEW)
                 results.append({"platform": pname, "type": ptype, "status": "preview"})
@@ -1169,7 +1230,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 results.append({"platform": pname, "type": ptype, "status": "failed", "reason": error_msg})
                 print(f"  ❌ {pname} 待发内容包生成失败: {exc}")
                 continue
-            note = f"禁止自动发布，已生成待发内容包，请人工到{pname}后台发布: {package_dir}"
+            note = f"浏览器后端为 ego，已生成待发内容包供 ego 填写；未启动 Playwright，未点发布: {package_dir}"
             publish_record.finish_record(
                 DB_PATH, history_id, publish_record.STATUS_DRAFT, error_msg=note,
             )
