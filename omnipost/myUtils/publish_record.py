@@ -290,6 +290,45 @@ def tieba_published_state(
     return named, unscoped
 
 
+def episode_published_counts(
+    db_path: Path, episode: str | int,
+    *, content_line: str = "lanxu",
+) -> Optional[Dict[str, Any]]:
+    """统计该期已成功发布的平台类型与贴吧条数，供「每天 5 篇」配额封顶。
+
+    返回 {"platform_types": set[int], "tieba_count": int}。
+    查询失败返回 None，不当作「一篇没发」；调用方须拒绝选台以免超发。
+    """
+    ep = _as_episode(episode)
+    if not ep:
+        return {"platform_types": set(), "tieba_count": 0}
+    try:
+        with _connect(db_path) as conn:
+            rows = conn.execute(
+                """
+                SELECT platform_type, COUNT(*) AS n FROM publish_history
+                WHERE episode = ? AND status = ?
+                  AND COALESCE(content_line, 'lanxu') = ?
+                GROUP BY platform_type
+                """,
+                (ep, STATUS_PUBLISHED, content_line or "lanxu"),
+            ).fetchall()
+    except Exception as exc:  # noqa: BLE001
+        print(f"⚠️ 查询第 {ep} 期已发布记录失败: {exc}", flush=True)
+        return None
+    platform_types: set[int] = set()
+    tieba_count = 0
+    for row in rows:
+        ptype = row["platform_type"]
+        if ptype is None:
+            continue
+        if int(ptype) == 10:
+            tieba_count = int(row["n"])
+        else:
+            platform_types.add(int(ptype))
+    return {"platform_types": platform_types, "tieba_count": tieba_count}
+
+
 def find_any_attempt_record(
     db_path: Path, episode: str | int, platform_type: int,
     *, content_line: str = "lanxu",
