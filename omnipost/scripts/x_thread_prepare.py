@@ -11,6 +11,7 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, List
@@ -52,15 +53,23 @@ def _plain_text(markdown: str) -> str:
     return text.strip()
 
 
+def tweet_weight(text: str) -> int:
+    """X 实际计权：CJK 等宽字符按 2 计，其余按 1（280 上限≈140 个汉字）。
+
+    2026-12-22 固化：此前按 len() 判定，中文帖会被 X 编辑器拒发。
+    """
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+
+
 def split_thread(text: str) -> List[str]:
-    """按 280 字符拆帖，序号后缀计入上限。"""
+    """按 X 计权 280 上限拆帖，序号后缀计入上限。"""
     raw = (text or "").strip()
     if not raw:
         raise ValueError("X 正文不能为空")
-    if len(raw) <= TWEET_LIMIT:
+    if tweet_weight(raw) <= TWEET_LIMIT:
         return [raw]
 
-    reserve = len(THREAD_SUFFIX.format(current=TWEET_LIMIT, total=TWEET_LIMIT))
+    reserve = tweet_weight(THREAD_SUFFIX.format(current=TWEET_LIMIT, total=TWEET_LIMIT))
     budget = TWEET_LIMIT - reserve
     if budget <= 0:
         raise ValueError("帖子串后缀过长，无法在 280 字符内拆分")
@@ -68,13 +77,20 @@ def split_thread(text: str) -> List[str]:
     chunks: List[str] = []
     rest = raw
     while rest:
-        if len(rest) <= budget:
+        if tweet_weight(rest) <= budget:
             chunks.append(rest)
             break
-        cut = budget
+        # 找计权不超预算的最长前缀，再回退到最近的断句符
+        cut = 0
+        acc = 0
+        for i, ch in enumerate(rest):
+            acc += 2 if unicodedata.east_asian_width(ch) in "WF" else 1
+            if acc > budget:
+                break
+            cut = i + 1
         for sep in ("\n", "。", "，", " "):
-            pos = rest.rfind(sep, 0, budget + 1)
-            if pos >= budget // 2:
+            pos = rest.rfind(sep, 0, cut + 1)
+            if pos >= cut // 2:
                 cut = pos + 1
                 break
         chunks.append(rest[:cut].strip())
@@ -106,8 +122,8 @@ def precheck(day_dir: Path) -> Dict[str, Any]:
     chunks = split_thread(body)
     if len(chunks) > MAX_THREAD_PARTS:
         problems.append(f"正文拆成 {len(chunks)} 条帖子，超过 {MAX_THREAD_PARTS} 条上限")
-    if any(len(c) > TWEET_LIMIT for c in chunks):
-        problems.append("拆帖后仍有超过 280 字符的帖子")
+    if any(tweet_weight(c) > TWEET_LIMIT for c in chunks):
+        problems.append("拆帖后仍有超过 X 计权 280 上限的帖子（中文按 2 计）")
 
     chinese_chars = len(re.findall(r"[\u4e00-\u9fff]", body))
     if not (BODY_CHAR_RANGE[0] <= chinese_chars <= BODY_CHAR_RANGE[1]):
