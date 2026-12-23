@@ -15,6 +15,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
+from myUtils import content_lines
+
 # ---- 统一状态枚举 ----
 STATUS_PENDING = "pending"        # 已创建，尚未开始
 STATUS_PREVIEW = "preview"        # 仅填表预览，未真正提交
@@ -111,6 +113,20 @@ def ensure_publish_history_schema(db_path: Path) -> List[str]:
             "CREATE INDEX IF NOT EXISTS idx_publish_history_status "
             "ON publish_history(status)"
         )
+
+        # 归一历史内容线：NULL/空/历史别名（lanxu）统一回填为规范键，
+        # 保证重复发布拦截与前端筛选在任何一份旧库上都能命中（幂等）。
+        target_line = content_lines.default_line_id()
+        legacy_aliases = list(content_lines.get_content_line(target_line).get("aliases") or ())
+        placeholders = ",".join("?" for _ in legacy_aliases)
+        cur.execute(
+            "UPDATE publish_history SET content_line = ? "
+            "WHERE content_line IS NULL OR TRIM(content_line) = ''"
+            + (f" OR content_line IN ({placeholders})" if legacy_aliases else ""),
+            (target_line, *legacy_aliases),
+        )
+        if cur.rowcount:
+            applied.append(f"CONTENT_LINE backfill {cur.rowcount} rows -> {target_line}")
 
         # 归一历史状态值
         rows = cur.execute("SELECT id, status FROM publish_history").fetchall()
@@ -248,7 +264,7 @@ def find_published_record(
                   AND COALESCE(content_line, 'general') = ?
                 ORDER BY id DESC LIMIT 1
                 """,
-                (ep, int(platform_type), STATUS_PUBLISHED, content_line or "lanxu"),
+                (ep, int(platform_type), STATUS_PUBLISHED, _norm_line(content_line)),
             ).fetchone()
             return dict(row) if row else None
     except Exception:
@@ -275,7 +291,7 @@ def tieba_published_state(
                 WHERE episode = ? AND platform_type = ? AND status = ?
                   AND COALESCE(content_line, 'general') = ?
                 """,
-                (ep, 10, STATUS_PUBLISHED, content_line or "lanxu"),
+                (ep, 10, STATUS_PUBLISHED, _norm_line(content_line)),
             ).fetchall()
     except Exception:
         return set(), False
@@ -311,7 +327,7 @@ def episode_published_counts(
                   AND COALESCE(content_line, 'general') = ?
                 GROUP BY platform_type
                 """,
-                (ep, STATUS_PUBLISHED, content_line or "lanxu"),
+                (ep, STATUS_PUBLISHED, _norm_line(content_line)),
             ).fetchall()
     except Exception as exc:  # noqa: BLE001
         print(f"⚠️ 查询第 {ep} 期已发布记录失败: {exc}", flush=True)
@@ -351,7 +367,7 @@ def find_any_attempt_record(
                   AND COALESCE(content_line, 'general') = ?
                 ORDER BY id DESC LIMIT 1
                 """,
-                (ep, int(platform_type), content_line or "lanxu"),
+                (ep, int(platform_type), _norm_line(content_line)),
             ).fetchone()
             return dict(row) if row else None
     except Exception:
@@ -360,10 +376,7 @@ def find_any_attempt_record(
 
 
 def _norm_line(content_line: Optional[str]) -> str:
-    value = (content_line or "").strip()
-    if not value or value == "lanxu":
-        return "general"
-    return value
+    return content_lines.normalize_line(content_line)
 
 
 def _as_episode(value: Any) -> Optional[str]:

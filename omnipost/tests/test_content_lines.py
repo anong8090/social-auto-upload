@@ -170,3 +170,35 @@ def test_shared_theme_uses_selected_brand(monkeypatch, tmp_path):
         spec["images"][0]["title"] = brand + "内部"
         with pytest.raises(SystemExit, match="命中禁用词"):
             render.render_spec_dict(spec, tmp_path, check_only=True)
+
+
+def test_normalize_line_maps_alias_and_empty_without_raising():
+    assert content_lines.normalize_line(None) == "general"
+    assert content_lines.normalize_line("  ") == "general"
+    assert content_lines.normalize_line("lanxu") == "general"
+    assert content_lines.normalize_line("zhishu") == "zhishu"
+    assert content_lines.normalize_line("retired_line") == "retired_line"
+
+
+def test_publish_history_schema_backfills_legacy_content_line(tmp_path):
+    import sqlite3
+    from myUtils import publish_record as pr
+
+    db = tmp_path / "legacy.db"
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "CREATE TABLE publish_history (id INTEGER PRIMARY KEY, episode TEXT, "
+            "platform_type INTEGER, status TEXT, content_line TEXT)"
+        )
+        conn.executemany(
+            "INSERT INTO publish_history (episode, platform_type, status, content_line) VALUES (?,?,?,?)",
+            [("20", 5, "published", "lanxu"), ("21", 5, "published", None), ("22", 5, "published", "zhishu")],
+        )
+    assert pr.find_published_record(db, "20", 5, content_line="lanxu") is None  # 回填前旧值不可见
+    changes = pr.ensure_publish_history_schema(db)
+    assert any("CONTENT_LINE backfill 2" in c for c in changes)
+    assert pr.find_published_record(db, "20", 5, content_line="lanxu")["episode"] == "20"
+    assert pr.find_published_record(db, "21", 5)["episode"] == "21"
+    assert pr.find_published_record(db, "22", 5, content_line="zhishu")["episode"] == "22"
+    assert pr.find_published_record(db, "22", 5) is None  # 产品标记线与通用线仍隔离
+    assert not any("CONTENT_LINE" in c for c in pr.ensure_publish_history_schema(db))  # 幂等

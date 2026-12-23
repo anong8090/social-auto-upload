@@ -6,7 +6,7 @@
 
 约束：
 - 配置缺失或非法时抛 ``ContentLineConfigError``，调用方应拦截发布，不静默降级；
-- ``lines`` 只放两条内容线：通用宣发（默认键 ``lanxu``，兼容历史入库值，不代表产品名）
+- ``lines`` 只放两条内容线：通用宣发（默认键 ``general``，``lanxu`` 仅作兼容历史入库值的别名，不代表产品名）
   与个人 IP（``personal``）；
 - 意枢/知枢等已有产品素材目录归属放在 ``product_markers``（兼容旧 ``lines`` 嵌套结构），
   调用方仍可通过 ``get_content_line("yishu")`` / ``resolve_line_id("zhishu")`` 读取；
@@ -87,6 +87,21 @@ def _all_entries() -> Dict[str, Dict[str, Any]]:
 
 def default_line_id() -> str:
     return str(_load()["default"])
+
+
+def normalize_line(value: Optional[str]) -> str:
+    """把入库/传参的内容线值归一成当前规范键（不抛错，供查询、写库、筛选共用）。
+
+    空值回落默认线；命中某条目的 ``aliases``（如历史 ``lanxu``）则映射到其主键；
+    未知值原样返回（历史库里可能存在已下线的值，不在这里静默改写）。
+    """
+    text = (value or "").strip()
+    if not text:
+        return default_line_id()
+    for key, cfg in _all_entries().items():
+        if text == key or text in (cfg.get("aliases") or ()):
+            return key
+    return text
 
 
 def resolve_line_id(line_id: Optional[str] = None) -> str:

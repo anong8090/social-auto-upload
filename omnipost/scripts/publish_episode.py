@@ -253,7 +253,7 @@ def sync_published_draft(
     account = str(account_name or "默认账号")
     default_note = f"第{episode}期 {platform_name} 已真实发布：{url}"
     completion_note = note or default_note
-    line_value = "general" if (not content_line or content_line == "lanxu") else content_line
+    line_value = content_lines.normalize_line(content_line)
     with sqlite3.connect(DB_PATH) as conn:
         cur = conn.cursor()
         cols = {r[1] for r in cur.execute("PRAGMA table_info(publish_drafts)")}

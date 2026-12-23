@@ -11,7 +11,7 @@ from pathlib import Path
 from queue import Queue
 from flask_cors import CORS
 from myUtils.auth import check_cookie
-from myUtils import preflight, publish_record
+from myUtils import content_lines, preflight, publish_record
 from myUtils.preflight import (
     BANNED_PLATFORMS,
     PLATFORM_NAMES as PREFLIGHT_PLATFORM_NAMES,
@@ -168,7 +168,7 @@ def get_publish_history():
             conditions.append("status = ?")
             params.append(publish_record.normalize_status(status))
         if content_line:
-            if content_line in ('general', 'lanxu'):
+            if content_lines.normalize_line(content_line) == content_lines.default_line_id():
                 conditions.append("COALESCE(content_line, 'general') = 'general'")
             else:
                 conditions.append("content_line = ?")
@@ -363,6 +363,15 @@ def _ensure_publish_drafts_columns(conn):
             cur.execute("ALTER TABLE publish_drafts ADD COLUMN synced_platforms TEXT")
         if 'content_line' not in existing_cols:
             cur.execute("ALTER TABLE publish_drafts ADD COLUMN content_line TEXT")
+        # 历史草稿的 NULL/空/别名（lanxu）统一回填为规范键（幂等）
+        default_line = content_lines.default_line_id()
+        aliases = list(content_lines.get_content_line(default_line).get("aliases") or ())
+        cur.execute(
+            "UPDATE publish_drafts SET content_line = ? "
+            "WHERE content_line IS NULL OR TRIM(content_line) = ''"
+            + (f" OR content_line IN ({','.join('?' for _ in aliases)})" if aliases else ""),
+            (default_line, *aliases),
+        )
         conn.commit()
     except Exception as e:
         print(f"检查 publish_drafts 列结构时出错: {e}")
@@ -460,7 +469,7 @@ def get_drafts():
                 conditions.append("status = ?")
                 params.append(filter_status)
             if filter_line:
-                if filter_line in ('general', 'lanxu'):
+                if content_lines.normalize_line(filter_line) == content_lines.default_line_id():
                     conditions.append("COALESCE(content_line, 'general') = 'general'")
                 else:
                     conditions.append("content_line = ?")
@@ -600,7 +609,7 @@ def confirm_drafts():
                     INSERT INTO publish_history
                     (platform_type, platform_name, account_name, content_type, title, content, tags, files, status, content_line, created_at, published_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, COALESCE(?, datetime('now', 'localtime')), datetime('now', 'localtime'))
-                ''', (p_type, p_name, acc_name, c_type, title, content, tags_str, files_str, 'general' if (not d.get('content_line') or d.get('content_line') == 'lanxu') else d.get('content_line'), d.get('updated_at') or d.get('created_at')))
+                ''', (p_type, p_name, acc_name, c_type, title, content, tags_str, files_str, content_lines.normalize_line(d.get('content_line')), d.get('updated_at') or d.get('created_at')))
                 inserted_ids.append(cur.lastrowid)
 
             cur.execute(f"DELETE FROM publish_drafts WHERE id IN ({placeholders})", target_ids)
