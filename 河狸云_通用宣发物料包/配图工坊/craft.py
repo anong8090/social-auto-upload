@@ -195,7 +195,7 @@ def cover_backdrop(width: int, height: int, seed: int = 7, tone: int = 0) -> Ima
 
 
 class Board:
-    def __init__(self, size: str, seed: int = 7, tone: int = 0, content_line: str = "lanxu"):
+    def __init__(self, size: str, seed: int = 7, tone: int = 0, content_line: str = "general"):
         self.content_line = content_line
         if size not in SIZES:
             raise SystemExit(f"只支持 16x9 / 3x4 / cover，收到 {size}")

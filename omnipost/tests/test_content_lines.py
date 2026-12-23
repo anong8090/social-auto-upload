@@ -21,16 +21,16 @@ def setup_function():
 
 
 def test_default_line_is_general_publish():
-    assert content_lines.default_line_id() == "lanxu"
-    assert content_lines.get_content_line()["id"] == "lanxu"
+    assert content_lines.default_line_id() == "general"
+    assert content_lines.get_content_line()["id"] == "general"
     assert content_lines.get_content_line()["label"].startswith("通用宣发")
-    assert content_lines.resolve_line_id("general") == "lanxu"
-    assert content_lines.pick_random_line("general", seed=7) == "lanxu"
+    assert content_lines.resolve_line_id("lanxu") == "general"
+    assert content_lines.pick_random_line("general", seed=7) == "general"
 
 
 def test_products_are_grouped_as_material_markers_not_content_lines():
-    assert content_lines.general_line_id() == "lanxu"
-    assert set(content_lines._load()["lines"]) == {"lanxu", "personal"}
+    assert content_lines.general_line_id() == "general"
+    assert set(content_lines._load()["lines"]) == {"general", "personal"}
     assert set(content_lines.product_markers()) >= {"yishu", "zhishu"}
     assert content_lines.get_content_line("yishu")["group"] == "product"
     assert content_lines.get_content_line("zhishu")["group"] == "product"
@@ -48,17 +48,17 @@ def test_render_accepts_general_and_product_markers(monkeypatch):
         resolved_id, theme = render._render_line({"line": line})
         assert theme == "mainline", f"{line} -> {theme}"
         if line in ("mainline", "general", "lanxu"):
-            assert resolved_id == "lanxu"
+            assert resolved_id == "general"
         else:
             assert resolved_id == line
 
 
 def test_lanxu_paths_unchanged():
-    assert content_lines.require_path("lanxu", "material_root") == (
+    assert content_lines.require_path("general", "material_root") == (
         content_lines.PROJECT_ROOT / "河狸云_通用宣发物料包"
     )
-    assert content_lines.require_path("lanxu", "logo").name == "official_logo_transparent.png"
-    assert content_lines.require_path("lanxu", "shots").name == "产品真实界面截图"
+    assert content_lines.require_path("general", "logo").name == "official_logo_transparent.png"
+    assert content_lines.require_path("general", "shots").name == "产品真实界面截图"
 
 
 def test_personal_forbids_mainline_brand_terms():
@@ -73,7 +73,7 @@ def test_unknown_line_raises():
 
 def test_extra_banned_terms_reach_compliance(monkeypatch, tmp_path):
     data = json.loads(content_lines.CONFIG_PATH.read_text(encoding="utf-8"))
-    data["lines"]["lanxu"]["extra_banned_terms"] = ["自定义违规词"]
+    data["lines"]["general"]["extra_banned_terms"] = ["自定义违规词"]
     config = tmp_path / "content_lines.json"
     config.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     monkeypatch.setattr(content_lines, "CONFIG_PATH", config)
@@ -81,7 +81,7 @@ def test_extra_banned_terms_reach_compliance(monkeypatch, tmp_path):
 
     result = cc.compliance_check(
         "测试标题", "正文包含自定义违规词，应被拦截。", 15,
-        has_cover=True, inline_count=2, content_line="lanxu",
+        has_cover=True, inline_count=2, content_line="general",
     )
     assert any("自定义违规词" in problem for problem in result["problems"])
 
@@ -94,7 +94,7 @@ def test_broken_config_fails_closed(monkeypatch, tmp_path):
 
     result = cc.compliance_check(
         "测试标题", "正文。", 15,
-        has_cover=True, inline_count=2, content_line="lanxu",
+        has_cover=True, inline_count=2, content_line="general",
     )
     assert result["passed"] is False
     assert any("内容线配置不可信" in problem for problem in result["problems"])

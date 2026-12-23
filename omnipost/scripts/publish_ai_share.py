@@ -90,7 +90,7 @@ MIN_COMPARE_SENTENCE_CHARS = 14
 
 # 个人 IP 不得复用通用宣发主线物料；目录名是历史约定，不靠文件名猜。
 MAINLINE_MATERIAL_MARKERS = content_lines.forbidden_material_markers("personal")
-MAINLINE_TEXT_ROOT = content_lines.require_path("lanxu", "material_root") / "文案合集"
+MAINLINE_TEXT_ROOT = content_lines.require_path("general", "material_root") / "文案合集"
 CONTENT_LINE_ROOT_NAME = "AI能力分享内容线"
 PUBLISHED_LOG = PROJECT_DIR / "logs" / "ai_share_published.json"
 

@@ -32,7 +32,7 @@ sys.path.insert(0, str(OMNIPOST_DIR / "scripts"))
 
 from myUtils import content_lines, preflight  # noqa: E402
 
-MATERIAL_ROOT = content_lines.require_path("lanxu", "material_root")
+MATERIAL_ROOT = content_lines.require_path("general", "material_root")
 from scripts.compliance_check import ComplianceRuleError, compliance_check  # noqa: E402
 from scripts.publish_episode import (  # noqa: E402
     _body_with_inline_markers,

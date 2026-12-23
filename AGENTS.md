@@ -4,7 +4,7 @@
 > 1. **通用宣发内容**（瑞信河狸云全产品公开宣发，含官网 https://www.ricent.com/ 全部模块与本机在研功能）；
 > 2. **个人 IP 内容**（小红书、微信公众号、X）。
 >
-> 蓝枢、意枢、知枢只是河狸云的产品/素材归属标记，不是内容线，也不限定通用宣发选题范围。差异集中在 [omnipost/myUtils/content_lines.json](omnipost/myUtils/content_lines.json)（`lines` 仅 `lanxu`[别名 `general`] 与 `personal`；`yishu`/`zhishu` 在 `product_markers` 段兼容第 39~48 期旧目录）。`lanxu` 仅为兼容历史入库值的内部键，不是产品名。物料包目录为 `河狸云_通用宣发物料包/`。
+> 蓝枢、意枢、知枢只是河狸云的产品/素材归属标记，不是内容线，也不限定通用宣发选题范围。差异集中在 [omnipost/myUtils/content_lines.json](omnipost/myUtils/content_lines.json)（`lines` 仅 `general`[兼容别名 `lanxu`] 与 `personal`；`yishu`/`zhishu` 在 `product_markers` 段兼容第 39~48 期旧目录）。历史记录与 `NULL` 值已统一回填为 `general`。物料包目录为 `河狸云_通用宣发物料包/`。
 >
 > **最高优先级准则**：本文件是总纲（精简防截断），新会话先读本文件，按任务加载对应细则：
 > - 通用宣发细则：[docs/rules/general-publish.md](docs/rules/general-publish.md) · 技能 `general-publish`

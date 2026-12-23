@@ -802,7 +802,7 @@ def _render_line(spec: dict) -> tuple[str, str]:
     line = spec.get("line")
     if not line:
         raise SystemExit("配图规格缺少 line")
-    config = content_lines.get_content_line("lanxu" if line == "mainline" else line)
+    config = content_lines.get_content_line("general" if line == "mainline" else line)
     theme = config.get("visual_theme")
     if config.get("product") and theme not in {"personal", "mainline"}:
         theme = "mainline"
