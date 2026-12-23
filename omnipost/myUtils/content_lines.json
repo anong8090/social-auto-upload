@@ -2,11 +2,14 @@
   "default": "lanxu",
   "lines": {
     "lanxu": {
-      "label": "河狸云·蓝枢",
-      "material_root": "河狸云蓝枢_自媒体物料包",
-      "brand_assets": "河狸云蓝枢_自媒体物料包/品牌标准资产",
-      "logo": "河狸云蓝枢_自媒体物料包/品牌标准资产/official_logo_transparent.png",
-      "shots": "河狸云蓝枢_自媒体物料包/图片素材/产品真实界面截图",
+      "label": "通用宣发（河狸云全产品）",
+      "legacy_id": true,
+      "aliases": ["general"],
+      "description": "通用宣发内容线：覆盖瑞信河狸云官网全部产品模块与本人在研功能，不限于蓝枢/意枢/知枢；lanxu 为兼容历史发布记录的内部存储键、不是产品名",
+      "material_root": "河狸云_通用宣发物料包",
+      "brand_assets": "河狸云_通用宣发物料包/品牌标准资产",
+      "logo": "河狸云_通用宣发物料包/品牌标准资产/official_logo_transparent.png",
+      "shots": "河狸云_通用宣发物料包/图片素材/产品真实界面截图",
       "visual_theme": "mainline",
       "extra_banned_terms": [],
       "forbidden_brand_terms": [],
@@ -16,7 +19,8 @@
     },
     "personal": {
       "label": "个人 IP",
-      "material_root": "河狸云蓝枢_自媒体物料包",
+      "material_root": "河狸云_通用宣发物料包",
+      "ip_material_root": "河狸云_通用宣发物料包/AI能力分享内容线",
       "brand_assets": "",
       "logo": "",
       "shots": "",
@@ -34,31 +38,21 @@
       ],
       "group": "personal",
       "dir_marker": ""
-    },
+    }
+  },
+  "product_markers": {
     "yishu": {
-      "label": "河狸云·意枢",
-      "material_root": "河狸云蓝枢_自媒体物料包",
-      "brand_assets": "",
-      "logo": "",
-      "shots": "",
-      "visual_theme": "yishu",
-      "extra_banned_terms": [],
-      "forbidden_brand_terms": [],
-      "forbidden_material_markers": [],
-      "group": "general",
+      "label": "通用宣发 · 意枢素材归属",
+      "product": true,
+      "visual_theme": "mainline",
+      "group": "product",
       "dir_marker": "意枢"
     },
     "zhishu": {
-      "label": "河狸云·知枢",
-      "material_root": "河狸云蓝枢_自媒体物料包",
-      "brand_assets": "",
-      "logo": "",
-      "shots": "",
-      "visual_theme": "zhishu",
-      "extra_banned_terms": [],
-      "forbidden_brand_terms": [],
-      "forbidden_material_markers": [],
-      "group": "general",
+      "label": "通用宣发 · 知枢素材归属",
+      "product": true,
+      "visual_theme": "mainline",
+      "group": "product",
       "dir_marker": "知枢"
     }
   }

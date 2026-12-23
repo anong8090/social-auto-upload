@@ -47,7 +47,7 @@ PY
 ## 1. 每日精炼稿（公众号）
 
 ```bash
-DIR="河狸云蓝枢_自媒体物料包/AI能力分享内容线/<YYYY-MM-DD>"
+DIR="河狸云_通用宣发物料包/AI能力分享内容线/<YYYY-MM-DD>"
 
 # 1) 离线预检
 omnipost/.venv/bin/python omnipost/scripts/publish_ai_share.py \
@@ -70,7 +70,7 @@ omnipost/.venv/bin/python omnipost/scripts/publish_ai_share.py \
 ## 2. 每日精炼稿（小红书可见窗口）
 
 ```bash
-DIR="河狸云蓝枢_自媒体物料包/AI能力分享内容线/<YYYY-MM-DD>"
+DIR="河狸云_通用宣发物料包/AI能力分享内容线/<YYYY-MM-DD>"
 
 omnipost/.venv/bin/python omnipost/scripts/publish_ai_share.py \
   --dir "$DIR" --platforms 1 --visible-xhs
@@ -84,7 +84,7 @@ omnipost/.venv/bin/python omnipost/scripts/publish_ai_share.py \
 ## 3. 模式 B 长文（公众号）
 
 ```bash
-LONG="河狸云蓝枢_自媒体物料包/AI能力分享内容线/选题-Autoloop/01_公开稿"
+LONG="河狸云_通用宣发物料包/AI能力分享内容线/选题-Autoloop/01_公开稿"
 
 # 1) 离线预检
 omnipost/.venv/bin/python omnipost/scripts/publish_ai_share_longform.py \

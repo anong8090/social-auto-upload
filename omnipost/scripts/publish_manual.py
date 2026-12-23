@@ -26,12 +26,13 @@ import sys
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parents[2]
-MATERIAL_ROOT = BASE_DIR / "河狸云蓝枢_自媒体物料包"
 OMNIPOST_DIR = BASE_DIR / "omnipost"
 sys.path.insert(0, str(OMNIPOST_DIR))
 sys.path.insert(0, str(OMNIPOST_DIR / "scripts"))
 
-from myUtils import preflight  # noqa: E402
+from myUtils import content_lines, preflight  # noqa: E402
+
+MATERIAL_ROOT = content_lines.require_path("lanxu", "material_root")
 from scripts.compliance_check import ComplianceRuleError, compliance_check  # noqa: E402
 from scripts.publish_episode import (  # noqa: E402
     _body_with_inline_markers,

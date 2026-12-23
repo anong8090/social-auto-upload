@@ -26,6 +26,14 @@
       <el-card class="filter-card">
         <div class="toolbar">
           <div class="left-filters">
+            <el-select v-model="filterContentLine" placeholder="全部内容线" clearable style="width: 140px" @change="loadHistory">
+              <el-option label="全部内容线" value="" />
+              <el-option label="通用宣发" value="general" />
+              <el-option label="意枢素材" value="yishu" />
+              <el-option label="知枢素材" value="zhishu" />
+              <el-option label="个人 IP" value="personal" />
+            </el-select>
+
             <el-select v-model="filterPlatform" placeholder="全部平台" clearable style="width: 130px" @change="loadHistory">
               <el-option label="全部平台" :value="null" />
               <el-option v-for="(name, type) in platformMap" :key="type" :label="name" :value="Number(type)" />
@@ -83,6 +91,14 @@
           </el-table-column>
 
           <el-table-column prop="account_name" label="账号" width="120" show-overflow-tooltip />
+
+          <el-table-column label="内容线" width="100" align="center">
+            <template #default="{ row }">
+              <el-tag size="small" :type="getContentLineTag(row.content_line)">
+                {{ getContentLineLabel(row.content_line) }}
+              </el-tag>
+            </template>
+          </el-table-column>
 
           <el-table-column label="形式" width="85" align="center">
             <template #default="{ row }">
@@ -241,6 +257,14 @@
             <template #default="{ row }">
               <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain">
                 {{ row.platform_name || platformMap[row.platform_type] || ('平台' + row.platform_type) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="内容线" width="100" align="center">
+            <template #default="{ row }">
+              <el-tag size="small" :type="getContentLineTag(row.content_line)">
+                {{ getContentLineLabel(row.content_line) }}
               </el-tag>
             </template>
           </el-table-column>
@@ -439,6 +463,7 @@ const currentPage = ref(1)
 const pageSize = ref(20)
 const filterPlatform = ref(null)
 const filterStatus = ref('')
+const filterContentLine = ref('')
 const searchKeyword = ref('')
 
 const detailVisible = ref(false)
@@ -481,6 +506,24 @@ const getPlatformTagType = (type) => {
     15: 'primary', // 企鹅号
   }
   return map[type] || 'info'
+}
+
+const getContentLineLabel = (line) => {
+  switch (line) {
+    case 'personal': return '个人 IP'
+    case 'yishu': return '意枢素材'
+    case 'zhishu': return '知枢素材'
+    default: return '通用宣发'
+  }
+}
+
+const getContentLineTag = (line) => {
+  switch (line) {
+    case 'personal': return 'success'
+    case 'yishu':
+    case 'zhishu': return 'warning'
+    default: return 'info'
+  }
 }
 
 const getStatusTag = (status) => {
@@ -564,6 +607,7 @@ const loadHistory = async (showLoading = true) => {
       pageSize: pageSize.value,
       platform: filterPlatform.value,
       status: filterStatus.value || undefined,
+      contentLine: filterContentLine.value || undefined,
       keyword: searchKeyword.value || undefined
     }
     const res = await http.get('/getPublishHistory', params)
@@ -582,6 +626,7 @@ const loadHistory = async (showLoading = true) => {
 const resetFilters = () => {
   filterPlatform.value = null
   filterStatus.value = ''
+  filterContentLine.value = ''
   searchKeyword.value = ''
   currentPage.value = 1
   loadHistory()

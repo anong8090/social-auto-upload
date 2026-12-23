@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""内容线配置：默认线行为不变、路径按线隔离、额外禁用词进入合规闸门。"""
+"""内容线配置：两条内容线口径、路径按线隔离、额外禁用词进入合规闸门。"""
 from __future__ import annotations
 
 import json
@@ -20,14 +20,42 @@ def setup_function():
     content_lines._load.cache_clear()
 
 
-def test_default_line_is_lanxu():
+def test_default_line_is_general_publish():
     assert content_lines.default_line_id() == "lanxu"
     assert content_lines.get_content_line()["id"] == "lanxu"
+    assert content_lines.get_content_line()["label"].startswith("通用宣发")
+    assert content_lines.resolve_line_id("general") == "lanxu"
+    assert content_lines.pick_random_line("general", seed=7) == "lanxu"
+
+
+def test_products_are_grouped_as_material_markers_not_content_lines():
+    assert content_lines.general_line_id() == "lanxu"
+    assert set(content_lines._load()["lines"]) == {"lanxu", "personal"}
+    assert set(content_lines.product_markers()) >= {"yishu", "zhishu"}
+    assert content_lines.get_content_line("yishu")["group"] == "product"
+    assert content_lines.get_content_line("zhishu")["group"] == "product"
+    assert content_lines.get_content_line("yishu")["visual_theme"] == "mainline"
+    assert content_lines.get_content_line("zhishu")["visual_theme"] == "mainline"
+    assert content_lines.require_path("personal", "ip_material_root").name == "AI能力分享内容线"
+
+
+def test_render_accepts_general_and_product_markers(monkeypatch):
+    workshop = content_lines.PROJECT_ROOT / "河狸云_通用宣发物料包" / "配图工坊"
+    monkeypatch.syspath_prepend(str(workshop))
+    import render
+
+    for line in ("mainline", "general", "lanxu", "yishu", "zhishu"):
+        resolved_id, theme = render._render_line({"line": line})
+        assert theme == "mainline", f"{line} -> {theme}"
+        if line in ("mainline", "general", "lanxu"):
+            assert resolved_id == "lanxu"
+        else:
+            assert resolved_id == line
 
 
 def test_lanxu_paths_unchanged():
     assert content_lines.require_path("lanxu", "material_root") == (
-        content_lines.PROJECT_ROOT / "河狸云蓝枢_自媒体物料包"
+        content_lines.PROJECT_ROOT / "河狸云_通用宣发物料包"
     )
     assert content_lines.require_path("lanxu", "logo").name == "official_logo_transparent.png"
     assert content_lines.require_path("lanxu", "shots").name == "产品真实界面截图"
@@ -83,7 +111,7 @@ def test_episode_rejects_other_lines_before_loading_materials(line, tmp_path):
         capture_output=True, text=True,
     )
     assert result.returncode == 2
-    assert "按期发布仅支持 lanxu" in result.stderr
+    assert ("内容线" in result.stderr or "个人 IP 请使用" in result.stderr)
 
 
 def test_personal_prechecks_apply_line_terms(monkeypatch, tmp_path):
@@ -117,7 +145,7 @@ def test_wechat_formatted_body_obeys_personal_terms(monkeypatch, tmp_path):
 def test_shared_theme_uses_selected_brand(monkeypatch, tmp_path):
     from PIL import Image
 
-    workshop = content_lines.PROJECT_ROOT / "河狸云蓝枢_自媒体物料包" / "配图工坊"
+    workshop = content_lines.PROJECT_ROOT / "河狸云_通用宣发物料包" / "配图工坊"
     monkeypatch.syspath_prepend(str(workshop))
     import render
 

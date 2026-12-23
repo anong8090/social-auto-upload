@@ -153,6 +153,7 @@ def get_publish_history():
         page_size = int(request.args.get('pageSize', 20))
         platform = request.args.get('platform')
         status = request.args.get('status')
+        content_line = request.args.get('contentLine', '').strip()
         keyword = request.args.get('keyword', '').strip()
 
         offset = (page - 1) * page_size
@@ -166,6 +167,12 @@ def get_publish_history():
             # 兼容旧前端传的 success/1 等历史取值
             conditions.append("status = ?")
             params.append(publish_record.normalize_status(status))
+        if content_line:
+            if content_line in ('general', 'lanxu'):
+                conditions.append("COALESCE(content_line, 'lanxu') = 'lanxu'")
+            else:
+                conditions.append("content_line = ?")
+                params.append(content_line)
         if keyword:
             conditions.append("(title LIKE ? OR content LIKE ?)")
             params.extend([f"%{keyword}%", f"%{keyword}%"])
@@ -182,7 +189,7 @@ def get_publish_history():
             query_sql = f"""
                 SELECT id, platform_type, platform_name, account_name, content_type,
                        title, content, tags, files, status, error_msg, created_at, published_at,
-                       published_url, platform_item_id, episode, topic, screenshot_dir
+                       published_url, platform_item_id, episode, topic, screenshot_dir, content_line
                 FROM publish_history
                 {where_clause}
                 ORDER BY id DESC
@@ -2626,7 +2633,7 @@ def _gen_xhs_motherboard(kb: dict) -> dict:
         f"✅ 一键生成报告，交接更清晰。\n\n"
         f"📌 现场避坑建议\n"
         f"入场前先同步最新图纸版本，重点节点拍照存档，问题现场记录。\n\n"
-        f"#{kb.get('tags') or '工地' } #看图 #效率 #避坑 #蓝枢"
+        f"#{kb.get('tags') or '工地' } #看图 #效率 #避坑 #河狸云"
     )
     return {"title": title, "body": body, "hashtags": 5}
 
@@ -2645,7 +2652,7 @@ def _gen_long_motherboard(kb: dict) -> dict:
         f"3. 交接记录不完整，责任界定困难。\n\n"
         f"[16:9 内文图 1：原理或痛点对比]\n\n"
         f"## 三、{product_hint} 解决机制与实操建议\n\n"
-        f"{kb.get('solutions') or '蓝枢提供云端看图与自动版本对比，现场扫码即看最新图纸。'}\n\n"
+        f"{kb.get('solutions') or '河狸云提供云端看图与自动版本对比，现场扫码即看最新图纸。'}\n\n"
         f"实操建议：\n"
         f"1. 入场前统一同步最新图纸版本。\n"
         f"2. 重点节点现场拍照存档，问题即时记录。\n"
@@ -2668,7 +2675,7 @@ def _gen_platform_metadata(kb: dict, xhs: dict, long: dict) -> list:
             "platform": "小红书",
             "title": xhs["title"],
             "body": xhs["body"],
-            "tags": ["#" + t for t in tag_list[:5]] or ["#看图", "#工地", "#效率", "#避坑", "#蓝枢"],
+            "tags": ["#" + t for t in tag_list[:5]] or ["#看图", "#工地", "#效率", "#避坑", "#河狸云"],
             "cover_index": 0,
             "image_count": 3,
             "note": "首图 3:4 竖版，共传 3 张 3:4 图；必勾 AI 合成内容声明",

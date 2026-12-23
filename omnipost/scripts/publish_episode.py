@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""一稿五投统一发布入口。
+"""通用宣发统一发布入口。
 
 替代根目录下 20+ 个 `_publish_*_epNN.py` 一次性脚本。能力：
 - 按素材目录自动发现母本 A/B 与 6 张配图；
@@ -8,7 +8,7 @@
 - 每平台独立执行，单个失败不影响其余；
 - 成功/失败都写入 publish_history（含期数、选题、公开链接、贴吧吧名）；
 - 按「期数 + 平台」幂等；贴吧按「期数 + 吧名」幂等，已成功发布过的默认跳过；
-- 通用内容线按期随机选台；今日头条已按 2026-12-22 用户决定回到通用随机池。
+- 通用宣发内容线按期随机选台；今日头条已按 2026-12-22 用户决定回到通用随机池。
 
 用法示例：
     python scripts/publish_episode.py --episode 15 --seed 20261105
@@ -286,12 +286,13 @@ def load_assets(
     """汇总标题、母本 A/B、封面与配图路径。"""
     episode_dir = explicit_dir or find_episode_dir(material_root, episode)
     if content_line and not explicit_dir:
-        # 按声明式 dir_marker 归属：有标记的线只认含标记目录；
-        # 无标记的线（蓝枢）只认不含任何兄弟线标记的目录，防止误吞意枢/知枢素材。
+        # 按声明式 dir_marker 归属：有产品标记只认含标记目录；
+        # 无产品标记认不含任何兄弟标记的目录，避免误吞其他产品素材。
         cfg = content_lines.get_content_line(content_line)
         marker = cfg.get("dir_marker") or ""
+        markers = content_lines.product_markers()
         sibling_markers = [
-            v.get("dir_marker") for k, v in content_lines._load()["lines"].items()
+            v.get("dir_marker") for k, v in markers.items()
             if k != content_line and v.get("dir_marker")
         ]
         body_dir = material_root / "文案合集"
@@ -308,8 +309,14 @@ def load_assets(
                 + ", ".join(p.name for p in candidates)
             )
         else:
+            product_markers = [
+                f"{v['dir_marker']}(--content-line {k})"
+                for k, v in markers.items()
+                if v.get("dir_marker")
+            ]
+            hint = ("；该期若属已有产品素材，请显式指定：" + "、".join(product_markers)) if product_markers else ""
             raise FileNotFoundError(
-                f"内容线 {content_line} 未找到第 {episode} 期文案目录（标记「{marker or '无标记'}」）"
+                f"内容线 {content_line} 未找到第 {episode} 期文案目录（标记「{marker or '无标记'}」）{hint}"
             )
     md_files = sorted(episode_dir.glob("*.md"))
     long_md = next((p for p in md_files if "母本B" in p.name or "长文" in p.name), None)
@@ -822,8 +829,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--episode", help="期数，如 15（--rule-check 时可省略）")
     parser.add_argument("--dir", help="直接指定该期文案目录（默认按 --episode 自动发现）")
     parser.add_argument(
-        "--content-line", default="lanxu",
-        help="内容线 ID：general(从意枢/知枢/蓝枢随机抽线) / lanxu / yishu / zhishu；个人 IP 使用 publish_ai_share.py 或 publish_ai_share_longform.py",
+        "--content-line", default="general",
+        help="内容线：general/lanxu=通用宣发（覆盖河狸云全产品，含在研功能）；yishu/zhishu=同线产品的素材归属标记；个人 IP 使用 publish_ai_share.py 或 publish_ai_share_longform.py",
     )
     parser.add_argument("--base", default=None, help="物料包根目录（默认取内容线配置的 material_root）")
     parser.add_argument("--platforms", default="auto", help="auto 或逗号分隔的平台类型，如 5,7,9,11")
@@ -891,11 +898,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.content_line == "personal":
         parser.error("个人 IP 请使用 publish_ai_share.py 或 publish_ai_share_longform.py")
-    if args.content_line == "general":
-        # 通用内容线：从意枢/知枢/蓝枢随机抽一块内容（--seed 可复现）
-        args.content_line = content_lines.pick_random_line("general", seed=args.seed)
-        print(f"🎲 通用内容线本轮抽中: {args.content_line}")
     try:
+        # 通用宣发不分产品抽线；yishu/zhishu 仅作素材目录归属与历史记录兼容。
+        args.content_line = content_lines.resolve_line_id(args.content_line)
         content_lines.get_content_line(args.content_line)
     except content_lines.ContentLineConfigError as exc:
         parser.error(str(exc))

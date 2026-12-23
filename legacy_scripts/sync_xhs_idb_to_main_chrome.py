@@ -17,7 +17,7 @@ sys.path.insert(0, str(BASE_DIR / 'omnipost'))
 from patchright.async_api import async_playwright
 
 PROFILE_DIR = BASE_DIR / 'omnipost' / 'browser_profiles' / 'xiaohongshu'
-IMG_SEARCH_ROOT = BASE_DIR / '河狸云蓝枢_自媒体物料包' / '图片素材'
+IMG_SEARCH_ROOT = BASE_DIR / '河狸云_通用宣发物料包' / '图片素材'
 TARGET_IMAGE_URL = "https://creator.xiaohongshu.com/publish/publish?source=official&from=tab_switch&target=image"
 
 

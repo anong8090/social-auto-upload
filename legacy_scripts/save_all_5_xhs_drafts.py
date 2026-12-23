@@ -27,8 +27,8 @@ from utils.log import xiaohongshu_logger
 from account_lookup import get_platform_account
 from draft_content_parser import clean_markdown_body
 
-IMG_BASE = BASE_DIR / '河狸云蓝枢_自媒体物料包' / '图片素材' / '13_设计变更后图纸怎么跟'
-XHS_DOCS_DIR = BASE_DIR / '河狸云蓝枢_自媒体物料包' / '文案合集' / '13_设计变更后图纸怎么跟_一稿五投'
+IMG_BASE = BASE_DIR / '河狸云_通用宣发物料包' / '图片素材' / '13_设计变更后图纸怎么跟'
+XHS_DOCS_DIR = BASE_DIR / '河狸云_通用宣发物料包' / '文案合集' / '13_设计变更后图纸怎么跟_一稿五投'
 COOKIE_PATH, ACCOUNT_USER = get_platform_account(1)
 ARTIFACT_DIR = BASE_DIR / 'logs' / 'screenshots'
 ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)

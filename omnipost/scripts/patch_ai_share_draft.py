@@ -14,11 +14,11 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 sys.path.insert(0, str(PROJECT_DIR / "omnipost"))
 
-from myUtils import postVideo  # noqa: E402
+from myUtils import content_lines, postVideo  # noqa: E402
 
 DATE = sys.argv[1] if len(sys.argv) > 1 else "2026-11-24"
 OLD_TITLE = sys.argv[2] if len(sys.argv) > 2 else ""
-day_dir = PROJECT_DIR / "河狸云蓝枢_自媒体物料包" / "AI能力分享内容线" / DATE
+day_dir = content_lines.require_path("personal", "ip_material_root") / DATE
 assets = module.precheck(day_dir, [12])
 if not OLD_TITLE:
     raise SystemExit("必须传入草稿箱中当前的旧标题，避免新建重复草稿")

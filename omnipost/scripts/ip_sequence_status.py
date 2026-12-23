@@ -17,7 +17,10 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
-MATERIAL_ROOT = PROJECT_DIR / "河狸云蓝枢_自媒体物料包" / "AI能力分享内容线"
+sys.path.insert(0, str(PROJECT_DIR / "omnipost"))
+from myUtils import content_lines  # noqa: E402
+
+MATERIAL_ROOT = content_lines.require_path("personal", "ip_material_root")
 DEFAULT_REGISTRY = PROJECT_DIR / "docs" / "personal-ip" / "PERSONAL_IP_TOPICS.md"
 DEFAULT_SEQUENCE = PROJECT_DIR / "docs" / "personal-ip" / "PERSONAL_IP_SEQUENCE.md"
 LOGS_DIR = PROJECT_DIR / "logs"

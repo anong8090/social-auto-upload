@@ -14,7 +14,7 @@
 2. **ego 适配器**：新建 `omnipost/scripts/ego_publish.py`，按平台读取当期母本/配图，生成 ego 脚本（复用 x_thread_prepare.py 的 TaskSpace/Page 约定），脚本内完成：打开平台编辑页、填标题正文、上传封面/内文图、勾选 AI 声明、存草稿或真实发布、回读核验并写回本地库。平台差异从声明式配置读取，不写死账号与特例。
 3. **删除直接 Playwright 调用**：`publish_episode.py` 不再 import `postVideo.py` 的含浏览器入口；历史 uploader 仅保留给登录脚本与离线工具，不进入默认发布链路。
 4. **离线自测**：新增测试断言主发布链路不 import `playwright.async_api`、不执行 `chromium.launch`；`--check-only` 和 `--rule-check` 仍不启动浏览器。
-5. **文档与技能同步**：更新 `AGENTS.md` 第四节、`~/.agents/skills/lanxu-mainline/SKILL.md` 与 `references/commands.md`，明确「主发布链路不自己开浏览器，ego 是唯一浏览器后端」。
+5. **文档与技能同步**：更新 `AGENTS.md` 第四节、`~/.agents/skills/general-publish/SKILL.md` 与 `references/commands.md`，明确「主发布链路不自己开浏览器，ego 是唯一浏览器后端」。
 
 ## 验证顺序（严格递进）
 

@@ -3,7 +3,7 @@ import shutil
 from pathlib import Path
 
 BASE = Path('/Users/anong/Developer/market_for_team')
-IMG = BASE / '河狸云蓝枢_自媒体物料包' / '图片素材' / '12_工地图纸多找详图难'
+IMG = BASE / '河狸云_通用宣发物料包' / '图片素材' / '12_工地图纸多找详图难'
 VID = BASE / 'omnipost' / 'videoFile'
 VID.mkdir(parents=True, exist_ok=True)
 
