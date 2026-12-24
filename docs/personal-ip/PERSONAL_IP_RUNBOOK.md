@@ -1,6 +1,6 @@
 # 个人 IP 发布 Runbook
 
-> 适用：`market_for_team` 仓库内、个人 IP 独立线（微信公众号 + 小红书）。
+> 适用：`market_for_team` 仓库内、个人 IP 独立线（微信公众号 + 小红书 + X）。
 >
 > 两条铁律：**只存草稿，不点发布**；**存完必须回读核验**。
 >
@@ -164,7 +164,15 @@ omnipost/.venv/bin/python omnipost/scripts/split_ip_longform.py \
 | 配图重复 | 换图或改版式 | 不要复用往期图 |
 | 长文拆分同质 | 换判断、重写标题 | 不要把长文段落压缩后复用 |
 
-## 10. 验收
+## 10. X Thread / 短帖
+
+按 [docs/rules/personal-ip.md](../rules/personal-ip.md) 的 compose 流程填。`x_thread_prepare.py` 只做离线计权和拆帖，传入 `--publish` 直接退出。填完停预览；用户当次说「发布/可以发」才点全部发帖或安排表。
+
+```bash
+omnipost/.venv/bin/python omnipost/scripts/x_thread_prepare.py --date <YYYY-MM-DD>
+```
+
+## 11. 验收
 
 - 按本 Runbook 从零跑一次 `--check-only`，命令可直接复制执行。
 - 每个失败场景都有明确下一步，不需要临场猜。

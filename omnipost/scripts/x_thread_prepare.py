@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""个人 IP 内容线：把当日 内容.md 拆成 X 帖子串，并生成 ego 浏览器填帖脚本。
+"""个人 IP 内容线：把当日 内容.md 拆成 X 帖子串，只做离线准备。
 
-X 没有草稿箱：本脚本只做离线合规检查、拆帖和生成填帖脚本，
-绝不启动浏览器、绝不发帖。实际填帖/发帖由 ego-browser 执行。
+本脚本只做离线合规检查和拆帖，绝不启动浏览器、绝不发帖。
+X 可一次加多帖、可存草稿、可排程；实际填帖由 ego-browser 按
+docs/rules/personal-ip.md 的 compose 流程执行。传入 --publish 直接拒绝。
 """
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ import json
 import re
 import sys
 import unicodedata
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -156,65 +157,26 @@ def _js_string(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def _build_ego_script(chunks: List[str], publish: bool) -> str:
+def _build_ego_script(chunks: List[str]) -> str:
     posts_js = "[\n" + ",\n".join("  " + _js_string(c) for c in chunks) + "\n]"
-    return f"""// 由 x_thread_prepare.py 生成；浏览器操作全部走 ego-browser。
-const fs = await import("node:fs/promises");
+    return f"""// 由 x_thread_prepare.py 生成。这里只输出离线拆帖结果，不打开 X、不发帖。
+// 实际填帖按 docs/rules/personal-ip.md：compose 一次加多帖、配图、短描述，可草稿/排程，停预览。
 const POSTS = {posts_js};
-const PUBLISH = {json.dumps(publish)};
-const SPACE = "X发帖-" + new Date().toISOString().slice(0, 10);
-const PROFILE = "Profile 1";
-
-let task;
-const existing = (await listTaskSpaces()).find(s => s.name === SPACE);
-task = existing
-  ? (existing.ownership === "user" ? await claimTaskSpace(SPACE) : await useTaskSpace(SPACE))
-  : await createTaskSpace(SPACE, {{ profileId: PROFILE }});
-const page = task.page("p1");
-await page.goto("https://x.com/home", {{ waitUntil: "domcontentloaded", timeout: 60000 }});
-await page.waitForFunction(() => {{
-  const t = document.querySelector('[data-testid="tweetTextarea_0"]');
-  const a = document.querySelector('a[aria-label="个人资料"]');
-  return !!t && !!a;
-}}, undefined, {{ timeout: 30000 }});
-
-const urls = [];
-for (let i = 0; i < POSTS.length; i++) {{
-  const text = POSTS[i];
-  await page.fill('[data-testid="tweetTextarea_0"]', text);
-  await page.waitForFunction(() => {{
-    const t = document.querySelector('[data-testid="tweetTextarea_0"]');
-    return (t?.innerText || "").length > 0;
-  }}, undefined, {{ timeout: 10000 }});
-  if (!PUBLISH) {{
-    const shot = await page.screenshot({{ path: "/tmp/x_thread_preview_" + (i + 1) + ".png" }});
-    console.log("预览截图:", shot);
-    continue;
-  }}
-  const button = page.locator('[data-testid="tweetButtonInline"]');
-  await button.click();
-  await page.waitForFunction((expected) => {{
-    return document.body.innerText.includes(expected);
-  }}, text.slice(0, 20), {{ timeout: 30000 }});
-  const href = await page.evaluate(() => {{
-    const links = [...document.querySelectorAll('a[href*="/status/"]')];
-    return links.length ? links[0].href : location.href;
-  }});
-  urls.push(href);
-  console.log(`第 ${{i + 1}}/${{POSTS.length}} 条已发送: ${{href}}`);
-}}
-const fs2 = await import("node:fs/promises");
-await fs2.writeFile("/tmp/x_thread_result.json", JSON.stringify(urls, null, 2));
-console.log("结果:", JSON.stringify(urls, null, 2));
+console.log(JSON.stringify(POSTS, null, 2));
+console.log("填完停预览；用户当次说「发布/可以发」之前，不点全部发帖或安排表。");
 """
 
 
 def main(argv: List[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="X 帖子串准备（离线自检 + 生成 ego 填帖脚本）")
+    raw = list(argv) if argv is not None else sys.argv[1:]
+    if "--publish" in raw:
+        print("❌ 已拒绝 --publish：X 填完停预览，用户当次说「发布/可以发」才点全部发帖或安排表", file=sys.stderr)
+        return 2
+
+    parser = argparse.ArgumentParser(description="X 帖子串准备（离线自检 + 生成拆帖结果）")
     parser.add_argument("--date", default=date.today().isoformat(), help="内容日期 YYYY-MM-DD")
-    parser.add_argument("--out", default="", help="生成的 ego 脚本路径，默认 logs/x_thread_<date>.js")
-    parser.add_argument("--publish", action="store_true", help="生成的脚本允许点击发帖；不加则只预览截图")
-    args = parser.parse_args(argv)
+    parser.add_argument("--out", default="", help="生成的脚本路径，默认 logs/x_thread_<date>.js")
+    args = parser.parse_args(raw)
 
     day_dir = MATERIAL_ROOT / args.date
     try:
@@ -230,9 +192,9 @@ def main(argv: List[str] | None = None) -> int:
 
     out = Path(args.out).resolve() if args.out else (PROJECT_DIR / "logs" / f"x_thread_{assets['date']}.js")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(_build_ego_script(assets["chunks"], args.publish), encoding="utf-8")
-    print(f"🧪 {'发布脚本' if args.publish else '预览脚本'}已生成：{out}")
-    print("ℹ️ 本脚本只生成脚本，未打开浏览器、未发帖；运行方式：ego-browser nodejs \"$(cat <脚本路径>)\"")
+    out.write_text(_build_ego_script(assets["chunks"]), encoding="utf-8")
+    print(f"🧪 离线拆帖结果已生成：{out}")
+    print("ℹ️ 本脚本只做离线准备，未打开浏览器、未发帖。实际填帖按 docs/rules/personal-ip.md 的 compose 流程。")
     return 0
 
 

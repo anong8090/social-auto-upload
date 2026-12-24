@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.x_thread_prepare import TWEET_LIMIT, split_thread, tweet_weight
+from scripts.x_thread_prepare import TWEET_LIMIT, main, split_thread, tweet_weight
 
 
 class TestTweetWeight(unittest.TestCase):
@@ -42,6 +42,11 @@ class TestSplitThread(unittest.TestCase):
     def test_empty_raises(self):
         with self.assertRaises(ValueError):
             split_thread("  ")
+
+
+class TestPublishRejected(unittest.TestCase):
+    def test_publish_flag_exits_before_prepare(self):
+        self.assertEqual(main(["--publish", "--date", "2026-12-23"]), 2)
 
 
 if __name__ == "__main__":
