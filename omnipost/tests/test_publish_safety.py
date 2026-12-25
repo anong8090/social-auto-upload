@@ -629,7 +629,7 @@ def test_auto_pool_includes_sohu_and_zhihu():
 
 
 def test_daily_tieba_pair_and_toutiao_prepare_only_default():
-    """每天固定两个贴吧；头条在通用随机池内，默认代填而不是 save=0。"""
+    """每天随机一个贴吧；头条在通用随机池内，默认代填而不是 save=0。"""
     import sqlite3
     import tempfile
     from types import SimpleNamespace
@@ -642,8 +642,9 @@ def test_daily_tieba_pair_and_toutiao_prepare_only_default():
     assert [job["platform_type"] for job in zhihu_jobs] == [9]
     assert 7 in pe.AUTO_PUBLISHABLE_PLATFORMS
     assert 10 not in pe.AUTO_PUBLISHABLE_PLATFORMS
-    assert pe.default_tieba_bars() == ["建筑", "土木工程"]
-    assert pe.default_tieba_bars({"建筑"}) == ["土木工程", "市政工程"]
+    assert pe.DAILY_TIEBA_BARS == 1
+    assert len(pe.default_tieba_bars(seed=1)) == 1
+    assert pe.default_tieba_bars({"建筑", "土木工程"}, seed=7) == ["市政工程"]
     assert pe.parse_tieba_bars("建筑,土木工程，建筑") == ["建筑", "土木工程"]
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -684,16 +685,18 @@ def test_daily_tieba_pair_and_toutiao_prepare_only_default():
         pe.publish_record.tieba_published_state = lambda *args, **kwargs: (set(), False)
         auto = SimpleNamespace(platforms="auto", count=5, seed=1, tieba_kw="")
         jobs = pe.resolve_jobs(auto, "40")
-        assert [job["platform_type"] for job in jobs] == [5, 11, 10, 10]
-        assert [job["tieba_kw"] for job in jobs if job["platform_type"] == 10] == ["建筑", "土木工程"]
+        assert [job["platform_type"] for job in jobs] == [5, 11, 10]
+        assert len([job for job in jobs if job["platform_type"] == 10]) == 1
+        assert [job["tieba_kw"] for job in jobs if job["platform_type"] == 10] == pe.default_tieba_bars(seed=1)
 
         pe.publish_record.tieba_published_state = lambda *args, **kwargs: ({"建筑"}, False)
         shifted = pe.resolve_jobs(auto, "40")
-        assert [job["tieba_kw"] for job in shifted if job["platform_type"] == 10] == ["土木工程", "市政工程"]
+        shifted_bars = [job["tieba_kw"] for job in shifted if job["platform_type"] == 10]
+        assert len(shifted_bars) == 1 and shifted_bars[0] in ("土木工程", "市政工程"), shifted_bars
 
         pe.publish_record.tieba_published_state = lambda *args, **kwargs: (set(), True)
         blocked = pe.resolve_jobs(auto, "41")
-        assert [job["tieba_kw"] for job in blocked if job["platform_type"] == 10] == ["建筑", "土木工程"]
+        assert len([job for job in blocked if job["platform_type"] == 10]) == 1
 
         one_bar = SimpleNamespace(platforms="10", count=5, seed=None, tieba_kw="建筑")
         assert pe.resolve_jobs(one_bar, "40") == [{"platform_type": 10, "tieba_kw": "建筑"}]
@@ -712,7 +715,7 @@ def test_daily_tieba_pair_and_toutiao_prepare_only_default():
     assert "use_prepare = ptype == TOUTIAO_PLATFORM and not args.toutiao_save_draft" in source
     assert "未发送保存请求、未点击发布" in source
     assert "ptype == TIEBA_PLATFORM and not args.force" in source
-    print("✅ 每日两个贴吧写入选台；头条在池内且默认代填")
+    print("✅ 每日随机一个贴吧写入选台；头条在池内且默认代填")
 
 
 def test_ai_share_xhs_readback_regressions():
