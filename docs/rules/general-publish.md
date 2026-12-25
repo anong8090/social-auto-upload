@@ -6,7 +6,7 @@
 
 - **每日配额封顶**：每天 **随机 4 平台 + 随机 1 贴吧 = 5 篇封顶**（2026-12-25 用户定版）。`publish_episode.py` 的 `resolve_jobs` 先查 `publish_record.episode_published_counts` 只补剩余名额；发满 5 篇直接返回 0；显式 `--platforms` 同受配额约束，`--force` 才是显式人工覆盖。
 - **候选池来源**：从 `omnipost/db/database.db` 的 `user_info` 表读取 `status=1` 且 `type != 1` 的有效账号，以 `publish_episode.AUTO_PUBLISHABLE_PLATFORMS = (5, 7, 8, 9, 11, 13, 14, 15)` 为准（不要误用 `preflight.DEFAULT_POOL`，那是账户巡检全集）。
-- **随机贴吧**：`type=10` 不占随机名额，每天从 `omnipost/myUtils/content_lines.json` 的 `tieba_candidate_bars`（建筑、土木工程、市政工程）按 `--seed` 随机抽 1 个，避开本期已发过的吧；`--tieba-kw` 显式指定时只发指定吧。同一期只发 1 个吧；存在未记吧名的成功帖则整段跳过。
+- **随机贴吧**：`type=10` 不占随机名额，每天从 `omnipost/myUtils/content_lines.json` 的 `tieba_candidate_bars`（建筑、市政工程）按 `--seed` 随机抽 1 个，避开本期已发过的吧；`--tieba-kw` 显式指定时只发指定吧。同一期只发 1 个吧；存在未记吧名的成功帖则整段跳过。
 - **各平台执行方式**：
   - **百家号 (`5`)**：单图 `16:9` 封面 + 2 张 `16:9` 内文图 + 勾「采用AI生成内容」+ 存草稿并回读内容管理页。
   - **搜狐号 (`8`)**：标题 `≤30` 字，单图 `16:9` 封面 + 2 张 `16:9` 内文图 + 选「含有AI生成内容」+ 存草稿并回读。2026-12-17 恢复随机池。

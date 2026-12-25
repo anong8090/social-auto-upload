@@ -644,7 +644,7 @@ def test_daily_tieba_pair_and_toutiao_prepare_only_default():
     assert 10 not in pe.AUTO_PUBLISHABLE_PLATFORMS
     assert pe.DAILY_TIEBA_BARS == 1
     assert len(pe.default_tieba_bars(seed=1)) == 1
-    assert pe.default_tieba_bars({"建筑", "土木工程"}, seed=7) == ["市政工程"]
+    assert pe.default_tieba_bars({"建筑"}, seed=7) == ["市政工程"]
     assert pe.parse_tieba_bars("建筑,土木工程，建筑") == ["建筑", "土木工程"]
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -692,7 +692,7 @@ def test_daily_tieba_pair_and_toutiao_prepare_only_default():
         pe.publish_record.tieba_published_state = lambda *args, **kwargs: ({"建筑"}, False)
         shifted = pe.resolve_jobs(auto, "40")
         shifted_bars = [job["tieba_kw"] for job in shifted if job["platform_type"] == 10]
-        assert len(shifted_bars) == 1 and shifted_bars[0] in ("土木工程", "市政工程"), shifted_bars
+        assert shifted_bars == ["市政工程"], shifted_bars
 
         pe.publish_record.tieba_published_state = lambda *args, **kwargs: (set(), True)
         blocked = pe.resolve_jobs(auto, "41")
