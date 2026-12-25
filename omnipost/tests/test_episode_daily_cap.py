@@ -169,10 +169,10 @@ def test_explicit_platforms_also_capped():
 
 def test_random_tieba_bar_excludes_published_and_respects_seed():
     """贴吧每天从候选吧随机抽 1 个，避开本期已发过的吧，seed 可复现。"""
-    bars = pe.default_tieba_bars({"建筑", "土木工程"}, seed=7)
+    bars = pe.default_tieba_bars({"建筑"}, seed=7)
     assert len(bars) == 1 and bars[0] == "市政工程", bars
     assert pe.default_tieba_bars(seed=7) == pe.default_tieba_bars(seed=7)
-    assert pe.tieba_candidate_bars() == ["建筑", "土木工程", "市政工程"]
+    assert pe.tieba_candidate_bars() == ["建筑", "市政工程"]
 
 
 def test_db_error_refuses_to_plan_jobs():
