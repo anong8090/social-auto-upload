@@ -4,7 +4,7 @@
 
 替代根目录下 20+ 个 `_publish_*_epNN.py` 一次性脚本。能力：
 - 按素材目录自动发现母本 A/B 与 6 张配图；
-- 发布前预检（封禁平台、账号、cookie 文件），从可用池随机抽平台，并固定追加 2 个贴吧；
+- 发布前预检（封禁平台、账号、cookie 文件），从可用池随机抽平台，并从候选吧随机追加 1 个贴吧；
 - 每平台独立执行，单个失败不影响其余；
 - 成功/失败都写入 publish_history（含期数、选题、公开链接、贴吧吧名）；
 - 按「期数 + 平台」幂等；贴吧按「期数 + 吧名」幂等，已成功发布过的默认跳过；
@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import random
 import re
 import shutil
 import sqlite3
@@ -56,13 +57,12 @@ MANUAL_PACKAGE_PLATFORMS = ()
 # 2026-12-22 用户决定：今日头条(7)、大鱼号(14)、网易号(13)都进通用随机池，
 # 按真实失败记录处理，不再以个人 IP 专属/未 E2E 为由提前排除；
 # 微博(11)仍按无草稿入口例外直接发布。
-# 10 贴吧不占随机名额：每天固定追加 2 个吧，见 FIXED_TIEBA_BARS。
+# 10 贴吧不占随机名额：每天从候选吧随机追加 1 个吧，候选吧见 content_lines.json。
 # 12 微信公众号保留个人 IP 独立线专属，不进通用随机池。
 AUTO_PUBLISHABLE_PLATFORMS = (5, 7, 8, 9, 11, 13, 14, 15)
 TOUTIAO_PLATFORM = 7
 TIEBA_PLATFORM = 10
-FIXED_TIEBA_BARS = ("建筑", "土木工程")
-TIEBA_FALLBACK_BAR = "市政工程"
+DAILY_TIEBA_BARS = 1
 
 # 微信公众号只承接个人 IP 独立线（publish_ai_share.py/长文入口），通用主线显式
 # --platforms 12 也必须硬拦截，不能靠选台遗漏规避。
@@ -406,17 +406,34 @@ def parse_tieba_bars(explicit: str) -> List[str]:
     return seen
 
 
-def default_tieba_bars(unavailable: Optional[Iterable[str]] = None) -> List[str]:
-    """每天两个吧：优先建筑、土木工程，已被本期发布过的用市政工程补位。"""
+def tieba_candidate_bars(content_line: str = "general") -> List[str]:
+    """从内容线配置读取贴吧候选吧名，去重并保持配置顺序。"""
+    cfg = content_lines.get_content_line(content_line)
+    bars = [
+        str(name).strip()
+        for name in (cfg.get("tieba_candidate_bars") or ())
+        if str(name).strip()
+    ]
+    if not bars:
+        raise RuntimeError(f"内容线 {content_line} 未配置 tieba_candidate_bars")
+    return list(dict.fromkeys(bars))
+
+
+def default_tieba_bars(
+    unavailable: Optional[Iterable[str]] = None,
+    *,
+    seed: Optional[int] = None,
+    count: int = DAILY_TIEBA_BARS,
+    content_line: str = "general",
+) -> List[str]:
+    """每天从候选吧随机抽 count 个，排除本期已发过的吧；seed 可复现。"""
     blocked = {str(name).strip() for name in (unavailable or ()) if str(name).strip()}
-    chosen: List[str] = []
-    for name in (*FIXED_TIEBA_BARS, TIEBA_FALLBACK_BAR):
-        if name in blocked:
-            continue
-        chosen.append(name)
-        if len(chosen) == 2:
-            break
-    return chosen
+    available = [name for name in tieba_candidate_bars(content_line) if name not in blocked]
+    rng = random.Random(seed) if seed is not None else random
+    if len(available) <= count:
+        rng.shuffle(available)
+        return available[:count]
+    return rng.sample(available, count)
 
 
 def resolve_jobs(args, episode: str) -> List[Dict[str, Any]]:
@@ -425,17 +442,17 @@ def resolve_jobs(args, episode: str) -> List[Dict[str, Any]]:
     每个任务是 `{platform_type, tieba_kw}`。贴吧同一平台类型会拆成多条，
     每条一个吧，避免「期数 + 平台」幂等把第二个吧误判成重复发布。
 
-    auto：从通用随机池抽取，贴吧不占名额、另行追加两个吧。
-    显式平台：按传入顺序；包含贴吧且没写 `--tieba-kw` 时，同样用每天的两个吧。
+    auto：从通用随机池抽取，贴吧不占名额、另行追加一个吧。
+    显式平台：按传入顺序；包含贴吧且没写 `--tieba-kw` 时，同样用每天的一个吧。
 
-    每天配额封顶（2026-12-23 用户明确「每天发 5 篇就好了，不用多发」）：
+    每天配额封顶（2026-12-25 用户定版：随机 4 平台 + 贴吧 1 = 5 篇）：
     同一期已成功发布的平台数与贴吧数先从配额里扣掉，重跑/补发只补剩余名额，
     不会因为首轮失败平台再跑一轮就多发出第 6 篇。`--force` 是显式人工覆盖，不封顶。
     """
     content_line = getattr(args, "content_line", "general") or "general"
     force = bool(getattr(args, "force", False))
-    daily_platforms = int(getattr(args, "count", 3))
-    daily_tieba = len(FIXED_TIEBA_BARS)
+    daily_platforms = int(getattr(args, "count", 4))
+    daily_tieba = DAILY_TIEBA_BARS
     explicit_bars = parse_tieba_bars(getattr(args, "tieba_kw", "") or "")
     named, unscoped = publish_record.tieba_published_state(
         DB_PATH, episode, content_line=content_line
@@ -471,7 +488,9 @@ def resolve_jobs(args, episode: str) -> List[Dict[str, Any]]:
             reasons = "；".join(MAINLINE_FORBIDDEN_PLATFORMS[p] for p in forbidden)
             raise SystemExit(f"❌ 主线平台硬拦截：{reasons}")
         requested = [p for p in requested if p not in preflight.BANNED_PLATFORMS]
-        bars = explicit_bars or default_tieba_bars(named)
+        bars = explicit_bars or default_tieba_bars(
+            named, seed=getattr(args, "seed", None), content_line=content_line
+        )
         jobs: List[Dict[str, Any]] = []
         platform_added = 0
         tieba_added = 0
@@ -496,13 +515,13 @@ def resolve_jobs(args, episode: str) -> List[Dict[str, Any]]:
         exclude=tuple(MANUAL_PACKAGE_PLATFORMS) + tuple(published_types),
         seed=args.seed,
     )
-    # 随机池的平台数量有限，默认 count=3 不应当成「账号没绑够」。
+    # 随机池的平台数量有限，默认 count=4 不应当成「账号没绑够」。
     # 只在池内账号未就绪、实际抽不满时提醒。
     expected = min(platform_slots, len(AUTO_PUBLISHABLE_PLATFORMS) - len(published_types))
     if len(picked) < expected:
         print(
             f"⚠️ 随机池可用平台只有 {len(picked)} 个"
-            f"（池内应有 {expected} 个，不含固定的 2 个贴吧）"
+            f"（池内应有 {expected} 个，不含另行追加的 1 个贴吧）"
         )
     jobs = [{"platform_type": ptype, "tieba_kw": ""} for ptype in picked]
     if tieba_slots == 0:
@@ -511,15 +530,15 @@ def resolve_jobs(args, episode: str) -> List[Dict[str, Any]]:
         bars = explicit_bars[:tieba_slots]
     elif unscoped:
         # 仍放进任务列表，由主循环按「未记录吧名」跳过并写进结果，不静默丢掉。
-        bars = list(FIXED_TIEBA_BARS)[:tieba_slots]
+        bars = tieba_candidate_bars(content_line)[:tieba_slots]
         print("⚠️ 该期已有未记录吧名的贴吧成功发布，本轮贴吧任务会跳过，避免重复发帖")
     else:
-        available = default_tieba_bars(named)
+        available = default_tieba_bars(named, seed=args.seed, content_line=content_line)
         bars = available[:tieba_slots]
-        if len(available) < tieba_slots:
+        if len(bars) < tieba_slots:
+            bars = (tieba_candidate_bars(content_line))[:tieba_slots]
             print(
-                f"⚠️ 该期还能发的贴吧只剩 {len(available)} 个"
-                "（建筑 / 土木工程 / 市政工程中已发布的不再发）"
+                f"⚠️ 候选吧均已在本期发过，本轮贴吧任务改用 {bars}，由主循环按幂等跳过"
             )
     for bar in bars:
         jobs.append({"platform_type": TIEBA_PLATFORM, "tieba_kw": bar})
@@ -542,7 +561,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.add_argument("--base", default=None, help="物料包根目录（默认取内容线配置的 material_root）")
     parser.add_argument("--platforms", default="auto", help="auto 或逗号分隔的平台类型，如 5,7,9,11")
-    parser.add_argument("--count", type=int, default=3, help="auto 模式下随机抽取几个平台（不含固定的 2 个贴吧；2026-12-22 用户定版每天共 5 篇 = 随机 3 + 贴吧 2）")
+    parser.add_argument("--count", type=int, default=4, help="auto 模式下随机抽取几个平台（不含另行追加的 1 个贴吧；2026-12-25 用户定版每天共 5 篇 = 随机 4 + 贴吧 1）")
     parser.add_argument("--seed", type=int, help="随机种子，便于复现")
     parser.add_argument("--title", help="覆盖自动解析出的标题")
     parser.add_argument("--dry-run", action="store_true", help="只填表不提交（会打开平台编辑页，慎用）")
@@ -575,7 +594,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.add_argument(
         "--tieba-kw", default="",
-        help="贴吧吧名。省略时发「建筑」和「土木工程」；多个吧用逗号分隔，写了就只发这些吧",
+        help="贴吧吧名。省略时从 content_lines.json 的 tieba_candidate_bars 随机抽 1 个；多个吧用逗号分隔，写了就只发这些吧",
     )
     parser.add_argument(
         "--patch-existing-baijiahao-draft", action="store_true",

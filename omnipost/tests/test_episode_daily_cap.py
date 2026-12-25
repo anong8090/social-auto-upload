@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""每天 5 篇配额封顶回归测试（2026-12-23 用户明确「每天发 5 篇就好了，不用多发」）。
+"""每天 5 篇配额封顶回归测试（2026-12-25 用户定版：随机 4 平台 + 贴吧 1）。
 
 第 48 期实测超发场景：首轮随机 3 平台全失败、2 个贴吧成功；为补失败平台再跑一轮，
 脚本又追加了第 3 个贴吧并把 3 个平台全发出去，最终公开 6 条。修复后同一期按
-「已成功发布的平台数 + 贴吧数」从每天配额（--count 个平台 + 2 个贴吧）里扣减，
+「已成功发布的平台数 + 贴吧数」从每天配额（--count 个平台 + 1 个贴吧）里扣减，
 重跑只补剩余名额。
 
 运行：
@@ -42,7 +42,7 @@ def _init_db(db: Path) -> None:
 
 
 def _add(db: Path, ptype: int, name: str, status: str, *, episode: str = "48",
-         line: str = "zhishu", tieba_kw: str | None = None) -> None:
+         line: str = "general", tieba_kw: str | None = None) -> None:
     pr.create_record(
         db, platform_type=ptype, platform_name=name, account_name="测试",
         content_type="article", title="测试", status=status,
@@ -51,28 +51,28 @@ def _add(db: Path, ptype: int, name: str, status: str, *, episode: str = "48",
 
 
 def _auto_args(**over):
-    base = dict(platforms="auto", count=3, seed=1, tieba_kw="", content_line="zhishu")
+    base = dict(platforms="auto", count=4, seed=1, tieba_kw="", content_line="general")
     base.update(over)
     return SimpleNamespace(**base)
 
 
 def test_retry_after_tieba_only_fills_platform_slots():
-    """首轮 3 平台失败 + 2 贴吧成功：第二轮只能补 3 个平台，不能再加贴吧。"""
+    """首轮 4 平台失败 + 1 贴吧成功：第二轮只能补 4 个平台，不能再加贴吧。"""
     with tempfile.TemporaryDirectory() as tmp:
         db = Path(tmp) / "publish.db"
         _init_db(db)
-        _add(db, 14, "大鱼号", pr.STATUS_FAILED)
-        _add(db, 11, "微博", pr.STATUS_FAILED)
-        _add(db, 15, "企鹅号", pr.STATUS_FAILED)
+        for ptype in (14, 11, 15, 7):
+            _add(db, ptype, f"平台{ptype}", pr.STATUS_FAILED)
         _add(db, 10, "百度贴吧·建筑", pr.STATUS_PUBLISHED, tieba_kw="建筑")
         _add(db, 10, "百度贴吧·土木工程", pr.STATUS_PUBLISHED, tieba_kw="土木工程")
+        _add(db, 10, "百度贴吧·市政工程", pr.STATUS_PUBLISHED, tieba_kw="市政工程")
 
         original_db, original_pick = pe.DB_PATH, pe.preflight.pick_random_platforms
         captured = {}
 
         def fake_pick(*args, **kwargs):
             captured.update(kwargs)
-            return [5, 9, 15][: kwargs["count"]]
+            return [5, 9, 11, 15][: kwargs["count"]]
 
         try:
             pe.DB_PATH = db
@@ -81,14 +81,14 @@ def test_retry_after_tieba_only_fills_platform_slots():
         finally:
             pe.DB_PATH, pe.preflight.pick_random_platforms = original_db, original_pick
 
-        assert captured["count"] == 3, captured
-        assert [j["platform_type"] for j in jobs] == [5, 9, 15], jobs
-        assert all(j["platform_type"] != 10 for j in jobs), "贴吧已满 2 个，不应再补市政工程"
+        assert captured["count"] == 4, captured
+        assert [j["platform_type"] for j in jobs] == [5, 9, 11, 15], jobs
+        assert all(j["platform_type"] != 10 for j in jobs), "贴吧已发满，不应再补"
         assert captured["exclude"] == (), "失败平台不占配额，仍可重抽"
 
 
 def test_published_platforms_are_excluded_and_only_remaining_slots_filled():
-    """已发 1 平台 + 1 贴吧：只补 2 个平台 + 1 个贴吧，已发平台不进随机池。"""
+    """已发 1 平台 + 1 贴吧：只补 3 个平台，已发平台不进随机池；贴吧不重复。"""
     with tempfile.TemporaryDirectory() as tmp:
         db = Path(tmp) / "publish.db"
         _init_db(db)
@@ -101,7 +101,7 @@ def test_published_platforms_are_excluded_and_only_remaining_slots_filled():
 
         def fake_pick(*args, **kwargs):
             captured.update(kwargs)
-            return [5, 11][: kwargs["count"]]
+            return [5, 11, 15][: kwargs["count"]]
 
         try:
             pe.DB_PATH = db
@@ -110,22 +110,20 @@ def test_published_platforms_are_excluded_and_only_remaining_slots_filled():
         finally:
             pe.DB_PATH, pe.preflight.pick_random_platforms = original_db, original_pick
 
-        assert captured["count"] == 2, captured
+        assert captured["count"] == 3, captured
         assert 9 in captured["exclude"], "已发布的知乎不能再进随机池"
-        assert [j["platform_type"] for j in jobs] == [5, 11, 10], jobs
-        assert jobs[-1]["tieba_kw"] == "土木工程", jobs
+        assert [j["platform_type"] for j in jobs] == [5, 11, 15], jobs
         assert len(jobs) == 3, "1+1 已发，最多再补 3 篇，凑满 5 篇"
 
 
 def test_full_quota_returns_no_jobs():
-    """已发满 3 平台 + 2 贴吧：再跑不产生任何任务。"""
+    """已发满 4 平台 + 1 贴吧：再跑不产生任何任务。"""
     with tempfile.TemporaryDirectory() as tmp:
         db = Path(tmp) / "publish.db"
         _init_db(db)
-        for ptype in (9, 11, 14):
+        for ptype in (9, 11, 14, 15):
             _add(db, ptype, f"平台{ptype}", pr.STATUS_PUBLISHED)
         _add(db, 10, "百度贴吧·建筑", pr.STATUS_PUBLISHED, tieba_kw="建筑")
-        _add(db, 10, "百度贴吧·土木工程", pr.STATUS_PUBLISHED, tieba_kw="土木工程")
 
         original_db, original_pick = pe.DB_PATH, pe.preflight.pick_random_platforms
         called = []
@@ -152,22 +150,29 @@ def test_explicit_platforms_also_capped():
     with tempfile.TemporaryDirectory() as tmp:
         db = Path(tmp) / "publish.db"
         _init_db(db)
-        for ptype in (9, 11):
+        for ptype in (9, 11, 14):
             _add(db, ptype, f"平台{ptype}", pr.STATUS_PUBLISHED)
         _add(db, 10, "百度贴吧·建筑", pr.STATUS_PUBLISHED, tieba_kw="建筑")
-        _add(db, 10, "百度贴吧·土木工程", pr.STATUS_PUBLISHED, tieba_kw="土木工程")
 
         original_db = pe.DB_PATH
         try:
             pe.DB_PATH = db
-            args = SimpleNamespace(platforms="5,9,14,10", count=3, seed=None,
-                                   tieba_kw="", content_line="zhishu")
+            args = SimpleNamespace(platforms="5,9,14,10", count=4, seed=None,
+                                   tieba_kw="", content_line="general")
             jobs = pe.resolve_jobs(args, "48")
         finally:
             pe.DB_PATH = original_db
 
         assert [j["platform_type"] for j in jobs] == [5], jobs
         assert all(j["platform_type"] != 10 for j in jobs), "贴吧配额已满"
+
+
+def test_random_tieba_bar_excludes_published_and_respects_seed():
+    """贴吧每天从候选吧随机抽 1 个，避开本期已发过的吧，seed 可复现。"""
+    bars = pe.default_tieba_bars({"建筑", "土木工程"}, seed=7)
+    assert len(bars) == 1 and bars[0] == "市政工程", bars
+    assert pe.default_tieba_bars(seed=7) == pe.default_tieba_bars(seed=7)
+    assert pe.tieba_candidate_bars() == ["建筑", "土木工程", "市政工程"]
 
 
 def test_db_error_refuses_to_plan_jobs():
@@ -192,5 +197,6 @@ if __name__ == "__main__":
     test_published_platforms_are_excluded_and_only_remaining_slots_filled()
     test_full_quota_returns_no_jobs()
     test_explicit_platforms_also_capped()
+    test_random_tieba_bar_excludes_published_and_respects_seed()
     test_db_error_refuses_to_plan_jobs()
-    print("✅ 每天 5 篇配额封顶回归通过（5 项）")
+    print("✅ 每天 5 篇配额封顶回归通过（6 项）")

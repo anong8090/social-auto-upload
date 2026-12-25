@@ -16,7 +16,12 @@
       "forbidden_brand_terms": [],
       "forbidden_material_markers": [],
       "group": "general",
-      "dir_marker": ""
+      "dir_marker": "",
+      "tieba_candidate_bars": [
+        "建筑",
+        "土木工程",
+        "市政工程"
+      ]
     },
     "personal": {
       "label": "个人 IP",

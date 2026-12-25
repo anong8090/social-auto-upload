@@ -19,7 +19,7 @@
 ## 一、 核心红线（两条线通用）
 
 1. **两条线彻底隔离**：
-   - 通用宣发：**随机 3 平台 + 固定 2 贴吧 = 每天 5 篇封顶**（`AUTO_PUBLISHABLE_PLATFORMS = (5, 7, 8, 9, 11, 13, 14, 15)`，不要误用 `preflight.DEFAULT_POOL` 账户巡检全集）。显式 `--platforms` 同受配额约束，发满 5 篇返回 0。
+   - 通用宣发：**随机 4 平台 + 随机 1 贴吧 = 每天 5 篇封顶**（2026-12-25 用户定版；`AUTO_PUBLISHABLE_PLATFORMS = (5, 7, 8, 9, 11, 13, 14, 15)`，贴吧候选见 `content_lines.json` 的 `tieba_candidate_bars`，不要误用 `preflight.DEFAULT_POOL` 账户巡检全集）。显式 `--platforms` 同受配额约束，发满 5 篇返回 0。
    - 小红书 (`1`) 账号已恢复、`BANNED_PLATFORMS` 已清空，但**仅个人 IP 线**，不进通用随机池。
    - 微信公众号 (`12`) `MAINLINE_FORBIDDEN_PLATFORMS[12]` 硬拦截，**仅个人 IP 线**。
    - 个人 IP 线不进通用随机池、不回填通用线飞书台账、不复用主线母本与配图。
