@@ -84,6 +84,28 @@ def _cookies_for_requests(path: Path) -> requests.cookies.RequestsCookieJar:
     return jar
 
 
+def _check_static_cookie_freshness(path: Path, required_names: tuple[str, ...]) -> Optional[str]:
+    """快速预检静态 cookiesFile 关键登录键是否存在且未过期，避免明知过期还拉起无头 Chrome 空等。"""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return f"登录态文件不可读 ({path.name}): {exc.__class__.__name__}"
+    cookies = data.get("cookies") if isinstance(data, dict) else None
+    if not isinstance(cookies, list) or not cookies:
+        return f"登录态文件无 cookies 数组 ({path.name})"
+    now_ts = time.time()
+    by_name = {str(c.get("name")): c for c in cookies if isinstance(c, dict) and c.get("name")}
+    missing = [name for name in required_names if name not in by_name or not by_name[name].get("value")]
+    if missing:
+        return f"本地 cookiesFile 缺少关键鉴权字段 {','.join(missing)}（Ego 浏览器登录态不会自动同步到 cookiesFile）"
+    for name in required_names:
+        exp = by_name[name].get("expires")
+        if isinstance(exp, (int, float)) and exp > 0 and exp < now_ts:
+            exp_str = datetime.fromtimestamp(exp).strftime("%Y-%m-%d %H:%M")
+            return f"本地 cookiesFile 关键字段 {name} 已于 {exp_str} 过期（Ego 登录态不会自动同步到 cookiesFile）"
+    return None
+
+
 def _load_history(platform_type: int) -> list[dict[str, Any]]:
     sql = """
         SELECT platform_type, platform_name, title, episode, published_url,
@@ -134,7 +156,13 @@ def _save(record: dict[str, Any], now: datetime, dry_run: bool) -> list[str]:
 
 
 def fetch_weibo(items: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
-    jar = _cookies_for_requests(_cookie_file(11))
+    if not items:
+        return [], []
+    cookie_path = _cookie_file(11)
+    stale_reason = _check_static_cookie_freshness(cookie_path, ("SUB",))
+    if stale_reason:
+        return [], [f"微博无法采集：{stale_reason}"]
+    jar = _cookies_for_requests(cookie_path)
     xsrf = ""
     for cookie in jar:
         if cookie.name == "XSRF-TOKEN":
@@ -173,6 +201,9 @@ def fetch_weibo(items: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list
         except ValueError:
             errors.append(f"微博 {item['item_id']} 不是 JSON")
             continue
+        if isinstance(payload, dict) and (payload.get("ok") == -100 or "login" in str(payload.get("url") or "")):
+            errors.append("微博接口返回未登录重定向 (ok=-100)，停止继续请求")
+            break
         if not isinstance(payload, dict) or (
             "attitudes_count" not in payload and "comments_count" not in payload
         ):
@@ -280,7 +311,11 @@ async def fetch_tieba(browser, items: list[dict[str, Any]]) -> tuple[list[dict[s
 
 
 async def fetch_wechat(browser, topics: dict[str, str]) -> tuple[list[dict[str, Any]], list[str]]:
-    context = await browser.new_context(storage_state=str(_cookie_file(12)))
+    cookie_path = _cookie_file(12)
+    stale_reason = _check_static_cookie_freshness(cookie_path, ("slave_sid", "bizuin"))
+    if stale_reason:
+        return [], [f"公众号无法采集：{stale_reason}"]
+    context = await browser.new_context(storage_state=str(cookie_path))
     page = await context.new_page()
     rows: list[dict[str, Any]] = []
     errors: list[str] = []
@@ -383,7 +418,27 @@ async def collect(platforms: list[int], dry_run: bool) -> int:
     summaries: list[str] = []
     errors: list[str] = []
     saved = 0
-    need_browser = any(item in platforms for item in (9, 10, 12))
+
+    # 启动无头浏览器前先秒级拦截静态 cookiesFile 缺失/过期，避免为已知过期的公众号白拉起一次 Chrome
+    required_cookie_keys = {12: ("slave_sid", "bizuin")}
+    pre_blocked: dict[int, tuple[str, str]] = {}
+    for platform_type in platforms:
+        req = required_cookie_keys.get(platform_type)
+        if not req:
+            continue
+        name = PLATFORM_NAMES[platform_type]
+        try:
+            cpath = _cookie_file(platform_type)
+        except Exception as exc:
+            pre_blocked[platform_type] = (f"{name}：失败（{exc.__class__.__name__}）", f"{name}：{exc}")
+            continue
+        stale = _check_static_cookie_freshness(cpath, req)
+        if stale:
+            prefix = "公众号" if platform_type == 12 else name
+            pre_blocked[platform_type] = (f"{name}：0 条", f"{prefix}无法采集：{stale}")
+
+    runnable_platforms = [item for item in platforms if item not in pre_blocked]
+    need_browser = any(item in runnable_platforms for item in (9, 10, 12))
     browser = None
     playwright = None
     try:
@@ -391,6 +446,11 @@ async def collect(platforms: list[int], dry_run: bool) -> int:
             playwright = await async_playwright().start()
             browser = await _launch_browser(playwright)
         for platform_type in platforms:
+            if platform_type in pre_blocked:
+                summary_line, err_line = pre_blocked[platform_type]
+                summaries.append(summary_line)
+                errors.append(err_line)
+                continue
             name = PLATFORM_NAMES[platform_type]
             try:
                 if platform_type == 11:
@@ -421,13 +481,14 @@ async def collect(platforms: list[int], dry_run: bool) -> int:
         print("问题：")
         for item in errors:
             print(f"- {item}")
-    if not dry_run and saved:
+    if not dry_run and (saved or errors):
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         stamp = now.strftime("%Y%m%d_%H%M%S")
-        payload = {"fetched_at": now.strftime("%Y-%m-%d %H:%M:%S"), "summaries": summaries, "errors": errors}
+        payload = {"fetched_at": now.strftime("%Y-%m-%d %H:%M:%S"), "saved": saved, "summaries": summaries, "errors": errors}
         (LOG_DIR / f"{stamp}.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"记录：logs/effect_stats/{stamp}.json")
-    if saved:
+    # 禁止用部分平台的成功掩盖其他平台的鉴权/采集失败（铁律第 4 条）
+    if saved > 0 and not errors:
         return 0
     return 1
 

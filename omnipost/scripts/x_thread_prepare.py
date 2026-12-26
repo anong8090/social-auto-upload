@@ -25,7 +25,6 @@ from myUtils import content_lines, preflight  # noqa: E402
 from scripts import compliance_check as cc  # noqa: E402
 
 MATERIAL_ROOT = content_lines.require_path("personal", "material_root") / "AI能力分享内容线"
-BRAND_EXCLUSIONS = content_lines.forbidden_brand_terms("personal")
 TWEET_LIMIT = 280
 THREAD_SUFFIX = "\n\n({current}/{total})"
 BODY_CHAR_RANGE = (180, 320)
@@ -108,16 +107,7 @@ def precheck(day_dir: Path) -> Dict[str, Any]:
         raise ValueError(f"{day_dir} 必须且只能有一份 内容.md")
     content = _parse_content(contents[0])
     text = content["raw"]
-    problems: List[str] = []
-
-    for word in BRAND_EXCLUSIONS:
-        if word in text:
-            problems.append(f"个人 IP 内容线禁止出现「{word}」")
-    for word in (*cc.BANNED_WORDS, *content_lines.extra_banned_terms("personal")):
-        if word in text:
-            problems.append(f"命中零容忍词：{word}")
-    for hit in preflight.absolute_first_hits(text):
-        problems.append(f"绝对化宣传用语：{hit}")
+    problems, warnings = cc.check_personal_text_compliance(text, strict_brand_desensitize=True)
 
     body = _plain_text(content["body"])
     chunks = split_thread(body)
@@ -150,6 +140,7 @@ def precheck(day_dir: Path) -> Dict[str, Any]:
         "body": body,
         "chunks": chunks,
         "images": images,
+        "warnings": warnings,
     }
 
 
@@ -185,6 +176,8 @@ def main(argv: List[str] | None = None) -> int:
         print(f"❌ 自检未通过：{exc}", file=sys.stderr)
         return 2
 
+    for warn in assets.get("warnings") or []:
+        print(f"⚠️  {warn}", file=sys.stderr)
     print(f"📦 个人 IP | {assets['date']} | {assets['title']}")
     print(f"🧵 拆成 {len(assets['chunks'])} 条 | 最多 {max(len(c) for c in assets['chunks'])} 字符 | 配图 {len(assets['images'])} 张")
     for i, chunk in enumerate(assets["chunks"]):

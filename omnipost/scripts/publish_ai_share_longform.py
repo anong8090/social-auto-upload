@@ -85,6 +85,12 @@ class _ArticleText(HTMLParser):
     def __init__(self):
         super().__init__()
         self.parts: list[str] = []
+        self.attr_values: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]):
+        for key, val in attrs:
+            if val and key in ("href", "src", "alt", "title"):
+                self.attr_values.append(val)
 
     def handle_data(self, data: str):
         self.parts.append(data)
@@ -112,23 +118,15 @@ def check_content(day_dir: Path, min_chars: int, platforms: list[int]) -> dict:
         article.feed(content["html"])
         article.close()
         text += "\n" + "".join(article.parts)
+        if article.attr_values:
+            text += "\n" + "\n".join(article.attr_values)
     if 12 in platforms and "![[" in text:
         errors.append("公众号正文残留 Obsidian 附件引用 ![[…]]，请移除占位文字，按配图位置上传实图并回读预览")
-    for word in share.BRAND_EXCLUSIONS:
-        if word in text:
-            errors.append(f"标题或正文出现品牌排除词「{word}」")
-    for word in (*preflight.STATIC_BANNED_WORDS, *share.content_lines.extra_banned_terms("personal")):
-        if word in text:
-            errors.append(f"标题或正文出现项目零容忍词「{word}」")
-    for hit in preflight.absolute_first_hits(body):
-        errors.append(f"正文出现绝对化用语「{hit}」")
-    public_errors, public_warnings = share.check_public_level(body)
-    errors.extend(public_errors)
-    warnings.extend(public_warnings)
-    if "瑞信" in body:
-        errors.append("正文出现「瑞信」；机构名只放平台简介/账号资料")
-    if "河狸云" in body:
-        warnings.append("正文出现「河狸云」；确认只放平台简介/账号资料")
+    comp_errors, comp_warnings = share.cc.check_personal_text_compliance(
+        text, strict_brand_desensitize=False, rules_path=share.PUBLIC_LEVEL_RULES_PATH
+    )
+    errors.extend(comp_errors)
+    warnings.extend(comp_warnings)
 
     for phrase in ("我最近重看", "我发现之前想窄", "这次改稿", "素材来自"):
         if phrase in body:
@@ -187,7 +185,7 @@ def check_content(day_dir: Path, min_chars: int, platforms: list[int]) -> dict:
                     f"共同命中 {'/'.join(overlap['shared'])}，请合并或换判断"
                 )
     except Exception as exc:
-        warnings.append(f"论点级查重未执行：{exc}")
+        errors.append(f"论点级查重执行失败（禁止静默降级放行）：{exc}")
 
     return {
         "dir": str(day_dir),
@@ -204,10 +202,10 @@ def check_content(day_dir: Path, min_chars: int, platforms: list[int]) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="个人 IP 模式 B 长文：只存公众号/头条草稿")
+    parser = argparse.ArgumentParser(description="个人 IP 模式 B 长文：只存微信公众号草稿")
     parser.add_argument("--dir", required=True, help="长文目录，需含 内容.md 与配图")
     parser.add_argument("--platforms", default="12",
-                        help="平台类型，仅允许 7(今日头条)、12(微信公众号)；默认 12")
+                        help="平台类型，仅允许 12(微信公众号)；默认 12")
     parser.add_argument("--min-chars", type=int, default=DEFAULT_MIN_CHARS, help="正文最少中文字符数")
     parser.add_argument("--check-only", action="store_true", help="只做离线预检，不启动浏览器")
     parser.add_argument(

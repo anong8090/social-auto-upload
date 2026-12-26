@@ -94,62 +94,9 @@ MAINLINE_TEXT_ROOT = content_lines.require_path("general", "material_root") / "�
 CONTENT_LINE_ROOT_NAME = "AI能力分享内容线"
 PUBLISHED_LOG = PROJECT_DIR / "logs" / "ai_share_published.json"
 
-# 公开分级自检：硬拦对外宣称类表述，提醒内部信息类表述。
-# 词表与技能 references/public-level.json 保持同一份口径；词表损坏时拒绝继续。
+# 公开分级自检：实现已统一收口于 myUtils.personal_compliance（由 compliance_check 导出）。
 PUBLIC_LEVEL_RULES_PATH = Path(__file__).resolve().parent / "public_level_rules.json"
-DEFAULT_PUBLIC_LEVEL_RULES: Dict[str, List[str]] = {
-    "hard_block": [
-        "首创", "独创", "原创概念", "原创理论",
-        "全网首个", "行业首个", "独家方法论",
-    ],
-    "warn": [
-        "原创", "置信度阈值", "评测集", "规则清单原文",
-        "定级结果", "否定性决策", "真实样本", "项目台账", "内部数据",
-    ],
-}
-
-
-def _load_public_level_rules(
-    path: Path = PUBLIC_LEVEL_RULES_PATH,
-) -> Dict[str, List[str]]:
-    """读取公开分级词表；文件缺失时退回内置默认值，格式损坏时拒绝继续。"""
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        print(f"⚠️  公开分级词表不存在，使用内置默认值：{path}", file=sys.stderr)
-        return {key: list(values) for key, values in DEFAULT_PUBLIC_LEVEL_RULES.items()}
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError(f"公开分级词表不可读或格式错误：{path}: {exc}") from exc
-    if not isinstance(raw, dict):
-        raise ValueError(f"公开分级词表必须是 JSON 对象：{path}")
-
-    rules: Dict[str, List[str]] = {}
-    for key in ("hard_block", "warn"):
-        values = raw.get(key, [])
-        if not isinstance(values, list) or any(
-            not isinstance(item, str) or not item.strip() for item in values
-        ):
-            raise ValueError(f"公开分级词表字段 {key} 必须是非空字符串数组：{path}")
-        rules[key] = [item.strip() for item in values]
-    return rules
-
-
-def check_public_level(text: str) -> Tuple[List[str], List[str]]:
-    """按公开分级词表检查文本，返回（硬拦问题，人工提醒）。"""
-    rules = _load_public_level_rules()
-    problems: List[str] = []
-    warnings: List[str] = []
-    for word in rules["hard_block"]:
-        if word in text:
-            problems.append(
-                f"公开分级硬拦：出现「{word}」，不得对外宣称首创或原创概念"
-            )
-    for word in rules["warn"]:
-        if word in text:
-            warnings.append(
-                f"公开分级提醒：出现「{word}」，确认不属于不公开内容"
-            )
-    return problems, warnings
+check_public_level = cc.check_public_level
 
 
 def to_plain_text(raw: str) -> str:
@@ -226,9 +173,11 @@ def _history_materials(current_dir: Path) -> List[Tuple[str, str]]:
     if PUBLISHED_LOG.exists():
         try:
             records = json.loads(PUBLISHED_LOG.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            records = []
-        for item in records if isinstance(records, list) else []:
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"已发记录文件损坏不可读，拒绝跳过查重：{PUBLISHED_LOG}: {exc}") from exc
+        if not isinstance(records, list) or any(not isinstance(item, dict) for item in records):
+            raise ValueError(f"已发记录文件结构非法（须为对象数组），拒绝跳过查重：{PUBLISHED_LOG}")
+        for item in records:
             materials.append(
                 (f"已发记录: {item.get('date', '')}", f"{item.get('title', '')}\n{item.get('body', '')}")
             )
@@ -340,18 +289,9 @@ def precheck(day_dir: Path, platforms: List[int]) -> Dict[str, Any]:
     _assert_distinct_images(images, day_dir)
     text = content["raw"]
 
-    problems: List[str] = []
-    warnings: List[str] = []
-    for word in BRAND_EXCLUSIONS:
-        if word in text:
-            problems.append(f"个人 IP 内容线禁止出现「{word}」（不提具体产品）")
-    for word in (*cc.BANNED_WORDS, *content_lines.extra_banned_terms("personal")):
-        if word in text:
-            problems.append(f"命中零容忍词：{word}")
-
-    public_problems, public_warnings = check_public_level(text)
-    problems.extend(public_problems)
-    warnings.extend(public_warnings)
+    problems, warnings = cc.check_personal_text_compliance(
+        text, strict_brand_desensitize=False, rules_path=PUBLIC_LEVEL_RULES_PATH
+    )
 
     for ptype in platforms:
         low, high = TITLE_LIMITS[ptype]

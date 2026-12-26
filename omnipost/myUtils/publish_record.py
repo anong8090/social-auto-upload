@@ -247,6 +247,10 @@ def finish_record(
         print(f"更新发布历史记录失败: {exc}", flush=True)
 
 
+class PublishRecordQueryError(RuntimeError):
+    """查询发布历史失败时抛出，调用方必须阻断选台/重发，禁止静默当成「未发布」。"""
+
+
 def find_published_record(
     db_path: Path, episode: str | int, platform_type: int,
     *, content_line: str = "general",
@@ -267,8 +271,8 @@ def find_published_record(
                 (ep, int(platform_type), STATUS_PUBLISHED, _norm_line(content_line)),
             ).fetchone()
             return dict(row) if row else None
-    except Exception:
-        return None
+    except sqlite3.Error as exc:
+        raise PublishRecordQueryError(f"查询第 {ep} 期平台 {platform_type} 已发布记录失败: {exc}") from exc
 
 
 def tieba_published_state(
@@ -278,7 +282,7 @@ def tieba_published_state(
     """该期已成功发布的贴吧吧名，以及是否存在未记录吧名的成功帖。
 
     旧记录没写 tieba_kw 时，无法证明下一帖不是同一个吧，调用方应整段跳过。
-    查询失败返回空集和 False，不把数据库故障当成「已经发过」。
+    数据库故障直接抛 PublishRecordQueryError，绝不静默当成「尚未发布」。
     """
     ep = _as_episode(episode)
     if not ep:
@@ -293,8 +297,8 @@ def tieba_published_state(
                 """,
                 (ep, 10, STATUS_PUBLISHED, _norm_line(content_line)),
             ).fetchall()
-    except Exception:
-        return set(), False
+    except sqlite3.Error as exc:
+        raise PublishRecordQueryError(f"查询第 {ep} 期贴吧已发布状态失败: {exc}") from exc
     named: set[str] = set()
     unscoped = False
     for row in rows:
@@ -370,8 +374,8 @@ def find_any_attempt_record(
                 (ep, int(platform_type), _norm_line(content_line)),
             ).fetchone()
             return dict(row) if row else None
-    except Exception:
-        return None
+    except sqlite3.Error as exc:
+        raise PublishRecordQueryError(f"查询第 {ep} 期平台 {platform_type} 历史尝试记录失败: {exc}") from exc
 
 
 

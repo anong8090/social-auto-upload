@@ -612,7 +612,10 @@ def build_reconcile_report(
     req_random = account_check.get("required_random_platforms", 4)
     tieba_tag = "贴吧就绪" if account_check.get("tieba_ready", True) else "贴吧未就绪"
     acc_icon = "✅" if (not failed_accounts and not capacity_issues) else "⚠️"
-    account_brief = f"{acc_icon} 已绑 {ok_accounts}/{len(results)} 正常（通用可选 {avail_random}≥{req_random}，{tieba_tag}）"
+    account_brief = (
+        f"{acc_icon} 已启用 {ok_accounts}/{len(results)} 个平台配置"
+        f"（通用可选 {avail_random}≥{req_random}，{tieba_tag}；在线登录态由 Ego 维护）"
+    )
 
     header = (
         f"⚠️ 自媒体每日对账预警（核对：{reconcile_date} {wday}）"
