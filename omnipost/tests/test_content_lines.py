@@ -20,6 +20,10 @@ def setup_function():
     content_lines._load.cache_clear()
 
 
+def teardown_function():
+    content_lines._load.cache_clear()
+
+
 def test_default_line_is_general_publish():
     assert content_lines.default_line_id() == "general"
     assert content_lines.get_content_line()["id"] == "general"
@@ -202,3 +206,219 @@ def test_publish_history_schema_backfills_legacy_content_line(tmp_path):
     assert pr.find_published_record(db, "22", 5, content_line="zhishu")["episode"] == "22"
     assert pr.find_published_record(db, "22", 5) is None  # 产品标记线与通用线仍隔离
     assert not any("CONTENT_LINE" in c for c in pr.ensure_publish_history_schema(db))  # 幂等
+
+
+def test_should_declare_ai_follows_declarative_line_config(monkeypatch, tmp_path):
+    assert content_lines.should_declare_ai() is True
+    assert content_lines.should_declare_ai("general") is True
+    assert content_lines.should_declare_ai("lanxu") is True
+    assert content_lines.should_declare_ai("yishu") is True
+    assert content_lines.should_declare_ai("zhishu") is True
+    assert content_lines.should_declare_ai("personal") is False
+
+    data = json.loads(content_lines.CONFIG_PATH.read_text(encoding="utf-8"))
+    data["lines"]["personal"]["ai_declare"] = "false"  # 字符串伪布尔必须硬拦，禁止按 truthy 误开
+    bad_cfg = tmp_path / "content_lines.json"
+    bad_cfg.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(content_lines, "CONFIG_PATH", bad_cfg)
+    content_lines._load.cache_clear()
+    with pytest.raises(content_lines.ContentLineConfigError, match="ai_declare"):
+        content_lines.should_declare_ai("personal")
+
+
+def test_personal_ip_scripts_and_bridge_pass_ai_declare_from_config(monkeypatch, tmp_path):
+    from myUtils import postVideo
+    from scripts import check_argument_overlap
+    from scripts import publish_ai_share as short
+    from scripts import publish_ai_share_longform as longform
+    from scripts import xhs_fill_bridge as bridge
+
+    monkeypatch.setattr(check_argument_overlap, "analyze_all", lambda: [])
+    logs_root = tmp_path / "workspace"
+    (logs_root / "logs").mkdir(parents=True)
+    monkeypatch.setattr(short, "PROJECT_DIR", logs_root)
+    monkeypatch.setattr(longform, "PROJECT_DIR", logs_root)
+
+    ip_root = tmp_path / "AI能力分享内容线"
+    day_dir = ip_root / "2026-12-25"
+    day_dir.mkdir(parents=True)
+    (day_dir / "内容.md").write_text(
+        "# 规则比口头叮嘱更可靠\n" + "现场核对原始凭证与边界条件，出现异常直接标红停机。" * 10,
+        encoding="utf-8",
+    )
+    (day_dir / "01.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    monkeypatch.setattr(short, "MATERIAL_ROOT", ip_root)
+
+    long_dir = ip_root / "长文-测试不勾AI声明"
+    long_dir.mkdir(parents=True)
+    long_body = "把人工口头经验沉淀为单源校验脚本，每次提交后自动执行只读独立复核。" * 20
+    (long_dir / "内容.md").write_text(f"# 长文测试标题\n\n{long_body}", encoding="utf-8")
+    (long_dir / "正文排版.html").write_text(f"<section><p>{long_body}</p></section>", encoding="utf-8")
+    (long_dir / "配图位置.json").write_text(json.dumps(["把人工口头经验沉淀为单源校验脚本"]), encoding="utf-8")
+    (long_dir / "00_封面_2.35x1_测试.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    (long_dir / "01_16x9_测试.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    # 1) 桥接 /payload 须由 content_lines 推导 ai_declare（外部无 mock）
+    client = bridge.app.test_client()
+    resp_false = client.get("/payload?date=2026-12-25&kind=daily")
+    assert resp_false.status_code == 200, resp_false.get_data(as_text=True)
+    assert resp_false.get_json()["ai_declare"] is False
+
+    # 2) 仅在外部浏览器上传/回读边界装替身，验证短稿与长文主流程真实透传
+    calls: list[tuple[str, dict]] = []
+    monkeypatch.setattr(short, "_account_files", lambda ptype: ["dummy_cookie.json"])
+    monkeypatch.setattr(short, "_readback_drafts", lambda *a, **kw: True)
+    monkeypatch.setattr(
+        postVideo,
+        "post_note_xhs",
+        lambda **kw: calls.append(("xhs", kw)),
+    )
+    monkeypatch.setattr(
+        postVideo,
+        "post_article_wechat_mp",
+        lambda **kw: calls.append(("wechat", kw)),
+    )
+
+    assert short.main(["--dir", str(day_dir), "--platforms", "1,12"]) == 0
+    assert ("xhs", False) in [(name, kw.get("ai_generated")) for name, kw in calls]
+    assert ("wechat", False) in [(name, kw.get("ai_declare")) for name, kw in calls]
+
+    calls.clear()
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["publish_ai_share_longform.py", "--dir", str(long_dir), "--patch-existing"],
+    )
+    assert longform.main() == 0
+    assert [(name, kw.get("ai_declare")) for name, kw in calls] == [("wechat", False)]
+
+    # 3) 反向变异校验：切换配置 personal.ai_declare=True 时，桥接与两个主入口必须随之变为 True（证明非写死）
+    monkeypatch.setitem(content_lines._load()["lines"]["personal"], "ai_declare", True)
+    resp_true = client.get("/payload?date=2026-12-25&kind=daily")
+    assert resp_true.status_code == 200
+    assert resp_true.get_json()["ai_declare"] is True
+
+    calls.clear()
+    assert short.main(["--dir", str(day_dir), "--platforms", "1,12"]) == 0
+    assert ("xhs", True) in [(name, kw.get("ai_generated")) for name, kw in calls]
+    assert ("wechat", True) in [(name, kw.get("ai_declare")) for name, kw in calls]
+
+    calls.clear()
+    assert longform.main() == 0
+    assert [(name, kw.get("ai_declare")) for name, kw in calls] == [("wechat", True)]
+
+    patch_src = (OMNIPOST_DIR / "scripts/patch_ai_share_draft.py").read_text(encoding="utf-8")
+    assert 'ai_declare=content_lines.should_declare_ai("personal")' in patch_src
+
+
+def test_personal_ip_js_fillers_gate_ai_declaration_on_payload():
+    import shutil
+    import subprocess
+
+    fill_py = (OMNIPOST_DIR / "scripts/fill_daily_browser.py").read_text(encoding="utf-8")
+    ext_xhs = OMNIPOST_DIR / "chrome_extension_xhs/content.js"
+    ext_tt = OMNIPOST_DIR / "chrome_extension_xhs/content-toutiao.js"
+
+    assert "payload.ai_declare === true" in fill_py
+    assert "payload.ai_declare === true" in ext_xhs.read_text(encoding="utf-8")
+    assert "payload.ai_declare === true" in ext_tt.read_text(encoding="utf-8")
+
+    node = shutil.which("node") or next(
+        (p for p in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if Path(p).is_file()),
+        None,
+    )
+    if node:
+        for js_file in (ext_xhs, ext_tt):
+            chk = subprocess.run([node, "--check", str(js_file)], capture_output=True, text=True)
+            assert chk.returncode == 0, chk.stderr
+
+
+def test_wechat_mp_uploader_clears_existing_ai_claim_when_ai_declare_false(tmp_path):
+    import asyncio
+    from uploader.wechat_mp_uploader.main import WechatMpPost
+
+    cookie = tmp_path / "cookie.json"
+    cookie.write_text("{}", encoding="utf-8")
+    cover = tmp_path / "cover.png"
+    cover.write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    app = WechatMpPost(
+        title="测试取消存量草稿AI声明",
+        body="<p>正文</p>",
+        tags=[],
+        publish_date=0,
+        account_file=str(cookie),
+        cover_path=str(cover),
+        file_list=[str(cover)],
+        is_draft=True,
+        ai_declare=False,
+    )
+    assert app.ai_declare is False
+
+    class _FakeLoc:
+        def __init__(self, state, role="generic"):
+            self._state = state
+            self._role = role
+            self.first = self
+
+        async def count(self):
+            return 1
+
+        async def is_visible(self):
+            return True
+
+        async def is_enabled(self):
+            return True
+
+        async def is_checked(self):
+            return True
+
+        async def inner_text(self):
+            return self._state["text"]
+
+        async def click(self, timeout=None):
+            self._state["clicks"].append(self._role)
+            if (
+                self._state.get("allow_clear", True)
+                and self._role == "confirm"
+                and "no_claim" in self._state["clicks"]
+            ):
+                self._state["text"] = "创作来源\n无需声明"
+
+        def locator(self, sel):
+            if "确认" in sel:
+                return _FakeLoc(self._state, "confirm")
+            return _FakeLoc(self._state, sel)
+
+        def filter(self, has_text=""):
+            return _FakeLoc(self._state, f"dialog:{has_text}")
+
+        def get_by_text(self, txt, exact=False):
+            return _FakeLoc(self._state, "no_claim" if txt == "无需声明" else txt)
+
+    class _FakePage:
+        def __init__(self, initial_text, allow_clear=True):
+            self.state = {"text": initial_text, "clicks": [], "allow_clear": allow_clear}
+
+        def locator(self, sel):
+            return _FakeLoc(self.state, sel)
+
+        async def wait_for_timeout(self, ms):
+            return None
+
+    # 1) 新建草稿默认「未添加」：直接跳过，零点击
+    fresh_page = _FakePage("创作来源\n未添加")
+    asyncio.run(app._clear_ai_declaration(fresh_page))
+    assert fresh_page.state["clicks"] == []
+
+    # 2) 存量草稿原本为「含AI生成内容」：自动切为「无需声明」
+    declared_page = _FakePage("创作来源\n含AI生成内容")
+    asyncio.run(app._clear_ai_declaration(declared_page))
+    assert "AI生成" not in declared_page.state["text"]
+    assert "no_claim" in declared_page.state["clicks"]
+
+    # 3) 若弹窗交互后仍残留「含AI生成内容」，必须显式抛错，禁止静默放行
+    with pytest.raises(RuntimeError, match="仍残留 AI 声明"):
+        asyncio.run(app._clear_ai_declaration(_FakePage("创作来源\n含AI生成内容", allow_clear=False)))
+
+

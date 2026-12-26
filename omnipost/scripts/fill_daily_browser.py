@@ -190,15 +190,19 @@ XHS_JS = r"""
     }
     editor.dispatchEvent(new Event('input', {bubbles: true}));
     R.steps.push('已填正文');
-    const findText = (t) => [...document.querySelectorAll('div,span,button,label')]
-      .find(el => el.childElementCount === 0 && (el.textContent || '').trim() === t);
-    const trigger = await waitFor(() => findText('添加内容类型声明'), 5000);
-    if (trigger) {
-      trigger.click();
-      const opt = await waitFor(() => findText('笔记含AI合成内容'), 5000);
-      if (opt) { opt.click(); R.steps.push('已勾选「笔记含AI合成内容」'); }
-      else R.steps.push('未找到 AI 声明选项');
-    } else R.steps.push('未找到「添加内容类型声明」入口');
+    if (payload.ai_declare === true) {
+      const findText = (t) => [...document.querySelectorAll('div,span,button,label')]
+        .find(el => el.childElementCount === 0 && (el.textContent || '').trim() === t);
+      const trigger = await waitFor(() => findText('添加内容类型声明'), 5000);
+      if (trigger) {
+        trigger.click();
+        const opt = await waitFor(() => findText('笔记含AI合成内容'), 5000);
+        if (opt) { opt.click(); R.steps.push('已勾选「笔记含AI合成内容」'); }
+        else R.steps.push('未找到 AI 声明选项');
+      } else R.steps.push('未找到「添加内容类型声明」入口');
+    } else {
+      R.steps.push('按内容线配置跳过 AI 声明');
+    }
     R.steps.push('未点击发布，请复核后自行操作');
   } catch (e) {
     R.error = String(e && e.message || e);
@@ -264,13 +268,17 @@ TOUTIAO_JS = r"""
         R.steps.push('已上传封面 ' + cover.name);
       } else R.steps.push('未找到封面上传入口，请手动设置');
     }
-    const label = [...document.querySelectorAll('label')].find(el => (el.innerText || '').includes('引用AI'));
-    if (label) {
-      const cb = label.querySelector('input[type="checkbox"]');
-      if (!cb || !cb.checked) label.click();
-      await sleep(300);
-      R.steps.push('已处理作品声明「引用AI」');
-    } else R.steps.push('未找到作品声明「引用AI」');
+    if (payload.ai_declare === true) {
+      const label = [...document.querySelectorAll('label')].find(el => (el.innerText || '').includes('引用AI'));
+      if (label) {
+        const cb = label.querySelector('input[type="checkbox"]');
+        if (!cb || !cb.checked) label.click();
+        await sleep(300);
+        R.steps.push('已处理作品声明「引用AI」');
+      } else R.steps.push('未找到作品声明「引用AI」');
+    } else {
+      R.steps.push('按内容线配置跳过作品声明「引用AI」');
+    }
     R.steps.push('未点击发布：请核对后自行点「预览并发布」');
   } catch (e) {
     R.error = String(e && e.message || e);

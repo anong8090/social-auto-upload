@@ -47,9 +47,8 @@ class DailyEffectHookTests(unittest.TestCase):
 
     def test_effect_failure_does_not_change_exit(self):
         summary = {
-            "link_health_verified_abnormal": 0,
-            "review_sync_failed": False,
-            "review_conflicts": 0,
+            "capacity_issues_count": 0,
+            "reconcile_issues_count": 0,
             "effect_stats_ok": False,
             "effect_stats_error": "collect 退出码 1",
         }

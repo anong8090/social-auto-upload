@@ -24,7 +24,7 @@ PROJECT_DIR = Path(__file__).resolve().parents[2]
 OMNIPOST_DIR = PROJECT_DIR / "omnipost"
 sys.path.insert(0, str(OMNIPOST_DIR))
 
-from myUtils import postVideo, preflight  # noqa: E402
+from myUtils import content_lines, postVideo, preflight  # noqa: E402
 from scripts import publish_ai_share as share  # noqa: E402
 
 TITLE_LIMIT = 64
@@ -265,6 +265,7 @@ def main() -> int:
     existing_title = (args.existing_title or "").strip()
     locate_title = existing_title or assets["title"]
 
+    ai_declare = content_lines.should_declare_ai("personal")
     results: list[dict] = []
     screenshot_copy: Path | None = None
     for ptype in platforms:
@@ -297,6 +298,7 @@ def main() -> int:
                         else ""
                     ),
                     inline_image_anchors=assets["anchors"],
+                    ai_declare=ai_declare,
                 )
                 hit = share._readback_drafts(12, assets["title"], require_image=True)
             else:
@@ -309,7 +311,7 @@ def main() -> int:
                     cover_path=str(assets["cover"] or assets["images"][0]),
                     inline_image_paths=[str(p) for p in (
                         assets["images"][0:1] if assets["cover"] else assets["images"][1:2])],
-                    work_statements=["引用AI"],
+                    work_statements=["引用AI"] if ai_declare else [],
                     is_draft=True,
                     prepare_only=False,
                     dry_run=False,

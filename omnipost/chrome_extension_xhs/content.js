@@ -189,11 +189,15 @@
     if ((payload.tags || []).length) {
       report.push("话题已写成 #文本，可在页面下拉里点选成标签");
     }
-    try {
-      progress("处理 AI 声明…");
-      report.push(await markAiDeclaration());
-    } catch (e) {
-      report.push(`AI 声明未完成：${e.message || e}`);
+    if (payload.ai_declare === true) {
+      try {
+        progress("处理 AI 声明…");
+        report.push(await markAiDeclaration());
+      } catch (e) {
+        report.push(`AI 声明未完成：${e.message || e}`);
+      }
+    } else {
+      report.push("按内容线配置跳过 AI 声明");
     }
     report.push("未点击发布，请复核后自行操作");
     restoreTitle();

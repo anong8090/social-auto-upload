@@ -757,6 +757,7 @@ def main(argv: List[str] | None = None) -> int:
             return 2
         print("ℹ️  小红书草稿只在该窗口的 profile 里；本脚本结束不会关闭它")
 
+    ai_declare = content_lines.should_declare_ai("personal")
     results = []
     for ptype in platforms:
         label = PLATFORM_LABELS[ptype]
@@ -769,6 +770,7 @@ def main(argv: List[str] | None = None) -> int:
                     note=assets["body"],
                     tags=tags,
                     account_file=accounts,
+                    ai_generated=ai_declare,
                     is_draft=True,      # 强制存草稿
                     dry_run=False,
                     cdp_endpoint=cdp_endpoint,
@@ -785,7 +787,7 @@ def main(argv: List[str] | None = None) -> int:
                     account_file=accounts,
                     cover_path=assets["images"][0],
                     inline_image_paths=assets["images"][1:2],
-                    work_statements=["引用AI"],
+                    work_statements=["引用AI"] if ai_declare else [],
                     is_draft=True,
                     prepare_only=False,
                     dry_run=False,
@@ -806,6 +808,7 @@ def main(argv: List[str] | None = None) -> int:
                     replacement_title=(
                         assets["title"] if args.patch_existing_wechat_draft else ""
                     ),
+                    ai_declare=ai_declare,
                 )
             # 草稿箱回读核验：点了存草稿不等于落库。小红书必须读同一个
             # 持久化 profile（留窗模式下直接 attach 到那个可见窗口）。

@@ -782,6 +782,47 @@ class WechatMpPost(object):
             raise RuntimeError(f"AI 声明回读失败，当前创作来源：{current.strip()[:30]}")
         wechat_mp_logger.info("公众号创作来源已声明：含AI生成内容")
 
+    async def _clear_ai_declaration(self, page: Page) -> None:
+        """当 ai_declare=False 时，确保草稿不带「含AI生成内容 / 内容由AI生成」声明。
+
+        新建草稿默认「未添加」会直接跳过；修补存量已声明草稿时切换为「无需声明」或取消勾选，
+        若仍残留 AI 声明则显式抛错，禁止静默放行。
+        """
+        area = page.locator("#js_claim_source_area").first
+        if not await area.count():
+            return
+        current = (await area.inner_text()).replace("\xa0", " ")
+        if "AI生成" not in current:
+            return
+        trigger = area.locator(".js_claim_source_desc, .js_claim_source_selected").first
+        if await trigger.count():
+            await trigger.click(timeout=8000)
+        else:
+            await area.locator("label").first.click(timeout=8000)
+        await page.wait_for_timeout(1200)
+        dialog = page.locator(".weui-desktop-dialog__wrp").filter(has_text="声明类型").first
+        if await dialog.count() and await dialog.is_visible():
+            no_claim = dialog.get_by_text("无需声明", exact=True).first
+            if not await no_claim.count():
+                no_claim = dialog.get_by_text("不声明", exact=True).first
+            if await no_claim.count():
+                await no_claim.click()
+                await page.wait_for_timeout(400)
+                confirm = dialog.locator('button:has-text("确认"), a:has-text("确认")').first
+                if await confirm.count() and await confirm.is_enabled():
+                    await confirm.click()
+                    await page.wait_for_timeout(1500)
+        current = (await area.inner_text()).replace("\xa0", " ")
+        if "AI生成" in current:
+            cb = area.locator("input.js_claim_source").first
+            if await cb.count() and await cb.is_checked():
+                await area.locator("label").first.click(timeout=5000)
+                await page.wait_for_timeout(1000)
+            current = (await area.inner_text()).replace("\xa0", " ")
+        if "AI生成" in current:
+            raise RuntimeError(f"公众号创作来源仍残留 AI 声明，未能取消：{current.strip()[:30]}")
+        wechat_mp_logger.info("公众号创作来源已取消 AI 生成声明")
+
     async def _save_or_publish(self, page: Page) -> None:
         """只保存草稿；仅当调用方显式把 is_draft=False 才进入既有发表链路。"""
         preview_shot = Path(self.account_file).parent / "wechat_mp_draft_preview.png"
@@ -795,6 +836,8 @@ class WechatMpPost(object):
         if self.is_draft:
             if self.ai_declare:
                 await self._set_ai_declaration(page)
+            else:
+                await self._clear_ai_declaration(page)
             save_draft_btn = page.locator(
                 '#js_submit button:has-text("保存为草稿"), '
                 'button:has-text("保存为草稿"), '
