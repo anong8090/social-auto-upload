@@ -77,6 +77,7 @@ def _all_entries() -> Dict[str, Dict[str, Any]]:
             "extra_banned_terms": [],
             "forbidden_brand_terms": [],
             "forbidden_material_markers": [],
+            "ai_declare": default_cfg.get("ai_declare", True),
             "group": "product",
             "product": True,
         }
@@ -154,6 +155,73 @@ def forbidden_brand_terms(line_id: Optional[str] = None) -> Tuple[str, ...]:
 
 def forbidden_material_markers(line_id: Optional[str] = None) -> Tuple[str, ...]:
     return tuple(get_content_line(line_id).get("forbidden_material_markers") or ())
+
+
+def should_declare_ai(line_id: Optional[str] = None) -> bool:
+    """返回该内容线是否勾选平台「含 AI 生成/合成内容」声明（仅接受布尔值，防字符串伪布尔）。"""
+    cfg = get_content_line(line_id)
+    value = cfg.get("ai_declare", True)
+    if not isinstance(value, bool):
+        raise ContentLineConfigError(
+            f"内容线 {cfg['id']!r} 的 ai_declare 必须是布尔值，当前为 {value!r}"
+        )
+    return value
+
+
+def line_group(line_id: Optional[str] = None) -> str:
+    """返回内容线或产品素材标记所属业务分组（general / product / personal）。
+
+    未知历史值返回空字符串，由调用方显式处理，不静默归入某条线。
+    """
+    normalized = normalize_line(line_id)
+    entry = _all_entries().get(normalized)
+    if not entry:
+        return ""
+    return str(entry.get("group") or "")
+
+
+def _require_non_neg_int(mapping: Dict[str, Any], field: str, line_id: str) -> int:
+    val = mapping.get(field)
+    if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+        raise ContentLineConfigError(
+            f"内容线 {line_id!r} 的 daily_reconcile.{field} 必须是非负整数，当前为 {val!r}"
+        )
+    return val
+
+
+def daily_reconcile_config(line_id: Optional[str] = None) -> Dict[str, Any]:
+    """读取内容线声明式每日对账配置；缺失或格式非法直接抛 ContentLineConfigError。"""
+    cfg = get_content_line(line_id)
+    lid = str(cfg["id"])
+    raw = cfg.get("daily_reconcile")
+    if not isinstance(raw, dict) or not raw:
+        raise ContentLineConfigError(f"内容线 {lid!r} 缺少有效的 daily_reconcile 配置")
+    if not isinstance(raw.get("workdays_only"), bool):
+        raise ContentLineConfigError(f"内容线 {lid!r} 的 daily_reconcile.workdays_only 必须是布尔值")
+
+    group = str(cfg.get("group") or "")
+    if group == "general":
+        _require_non_neg_int(raw, "daily_random_platforms", lid)
+        _require_non_neg_int(raw, "daily_tieba_bars", lid)
+        _require_non_neg_int(raw, "tieba_platform", lid)
+        cands = raw.get("candidate_platforms")
+        if (
+            not isinstance(cands, list)
+            or not cands
+            or any(isinstance(x, bool) or not isinstance(x, int) for x in cands)
+        ):
+            raise ContentLineConfigError(
+                f"内容线 {lid!r} 的 daily_reconcile.candidate_platforms 必须是非空整数列表"
+            )
+    elif group == "personal":
+        _require_non_neg_int(raw, "daily_target", lid)
+        reg = raw.get("registry_path")
+        if not isinstance(reg, str) or not reg.strip():
+            raise ContentLineConfigError(
+                f"内容线 {lid!r} 的 daily_reconcile.registry_path 必须是非空字符串"
+            )
+    return dict(raw)
+
 
 
 def general_line_id() -> str:

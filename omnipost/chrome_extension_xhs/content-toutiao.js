@@ -133,7 +133,11 @@
     await fillBody(payload.body);
     report.push("已填正文（Markdown 标记已清理）");
     report.push(await uploadCover((payload.images || [])[0]));
-    report.push(await markAi());
+    if (payload.ai_declare === true) {
+      report.push(await markAi());
+    } else {
+      report.push("按内容线配置跳过作品声明「引用AI」");
+    }
     report.push("未点击发布：请复核配图与声明后自行点「预览并发布」");
     return { steps: report };
   }

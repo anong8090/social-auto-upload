@@ -1,9 +1,14 @@
 # tests/test_bilibili_content_stats.py
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+OMNIPOST_DIR = Path(__file__).resolve().parent.parent
+if str(OMNIPOST_DIR) not in sys.path:
+    sys.path.insert(0, str(OMNIPOST_DIR))
 
 from uploader.bilibili_uploader.content_stats import (
     BilibiliStatsSyncError,

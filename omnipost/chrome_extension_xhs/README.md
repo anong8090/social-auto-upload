@@ -45,13 +45,13 @@ https://creator.xiaohongshu.com/publish/publish?target=image&lx_fill=2026-11-25&
 1. 桥接服务保持运行。
 2. 日常 Chrome 打开 <https://creator.xiaohongshu.com/publish/publish?target=image>。
 3. 点扩展图标 → 选日期 →「读取内容」→「填入当前页」。
-4. 自己核对配图、话题和 AI 声明，再点「暂存离开」存草稿，或直接发布。
+4. 自己核对配图与话题（个人 IP 默认跳过 AI 声明），再点「暂存离开」存草稿，或直接发布。
 
 ### 今日头条长文
 
 1. 日常 Chrome 打开 <https://mp.toutiao.com/profile_v4/graphic/publish>。
 2. 扩展里选「长文-…」→「读取内容」→「填入当前页」。
-3. 核对封面与「引用AI」声明后，自己点「预览并发布」。
+3. 核对封面后（个人 IP 桥接默认跳过「引用AI」声明），自己点「预览并发布」。
 
 ## 边界
 

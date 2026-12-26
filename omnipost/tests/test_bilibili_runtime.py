@@ -1,6 +1,11 @@
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
+
+OMNIPOST_DIR = Path(__file__).resolve().parent.parent
+if str(OMNIPOST_DIR) not in sys.path:
+    sys.path.insert(0, str(OMNIPOST_DIR))
 
 from uploader.bilibili_uploader.runtime import (
     build_biliup_runtime_path,

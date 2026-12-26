@@ -40,6 +40,7 @@ sys.path.insert(0, str(OMNIPOST_DIR))
 from flask import Flask, abort, jsonify, request, send_file  # noqa: E402
 from flask_cors import CORS  # noqa: E402
 
+from myUtils import content_lines  # noqa: E402
 from scripts import publish_ai_share as share  # noqa: E402
 from scripts import publish_ai_share_longform as longform  # noqa: E402
 
@@ -145,6 +146,7 @@ def payload():
             ],
             "body_chars": body_chars,
             "warnings": warnings,
+            "ai_declare": content_lines.should_declare_ai("personal"),
         }
     )
 

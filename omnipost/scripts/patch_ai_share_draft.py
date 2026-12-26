@@ -37,6 +37,7 @@ result = postVideo.post_article_wechat_mp(
     dry_run=False,
     existing_draft_title=OLD_TITLE,
     replacement_title=assets["title"],
+    ai_declare=content_lines.should_declare_ai("personal"),
 )
 hit = module._readback_drafts(12, assets["title"], require_image=True)
 print(json.dumps({

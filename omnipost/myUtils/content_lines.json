@@ -17,10 +17,32 @@
       "forbidden_material_markers": [],
       "group": "general",
       "dir_marker": "",
+      "ai_declare": true,
       "tieba_candidate_bars": [
         "建筑",
         "市政工程"
-      ]
+      ],
+      "daily_reconcile": {
+        "daily_random_platforms": 4,
+        "daily_tieba_bars": 1,
+        "workdays_only": true,
+        "candidate_platforms": [
+          5,
+          7,
+          8,
+          9,
+          11,
+          13,
+          14,
+          15
+        ],
+        "tieba_platform": 10,
+        "feishu_ledger": {
+          "spreadsheet_token": "S5OEstLCjhiiyJtgWZUcnzE0nkf",
+          "sheet_id": "c7e9c0",
+          "url": "https://my.feishu.cn/sheets/S5OEstLCjhiiyJtgWZUcnzE0nkf?sheet=c7e9c0"
+        }
+      }
     },
     "personal": {
       "label": "个人 IP",
@@ -42,7 +64,13 @@
         "品牌标准资产"
       ],
       "group": "personal",
-      "dir_marker": ""
+      "dir_marker": "",
+      "ai_declare": false,
+      "daily_reconcile": {
+        "daily_target": 1,
+        "workdays_only": false,
+        "registry_path": "docs/personal-ip/PERSONAL_IP_TOPICS.md"
+      }
     }
   },
   "product_markers": {
