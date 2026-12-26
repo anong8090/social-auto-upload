@@ -25,11 +25,13 @@
   - **小红书 (`1`)**：2026-12-22 账号已恢复、`BANNED_PLATFORMS` 已清空，但**仅个人 IP 线**，不进通用随机池。
   - **微信公众号 (`12`)**：`MAINLINE_FORBIDDEN_PLATFORMS[12]` 硬拦截，仅个人 IP 线。
 
-- **浏览器后端**：默认 `--browser-backend ego`，不启动 Playwright/Chromium，只生成待发内容包，由 `ego-browser` 或人工完成填写与发布。`--verify-cookie`、草稿修补与 legacy 上传器需显式 `--browser-backend legacy-playwright`，日常发布不得使用。ego 内文图必须按 `[[插图N]]` 锚点 Range 定位逐段单图插入并回读位置，详见 `~/.agents/skills/general-publish/references/ego-browser.md`。
+- **浏览器后端**：默认 `--browser-backend ego`，不启动 Playwright/Chromium，只生成待发内容包（导出 `正文.md` 已自动剥离 `[[插图N]]`，并在同目录 `发布说明.md` 附锚点所在段落提示与一键回填命令），由 `ego-browser` 完成填写与发布。`--verify-cookie`、草稿修补与 legacy 上传器需显式 `--browser-backend legacy-playwright`，日常发布不得使用。ego 内文图必须按段落锚点 Range 定位逐段单图插入并回读位置，详见 `~/.agents/skills/general-publish/references/ego-browser.md`。
 
 ```bash
-omnipost/.venv/bin/python omnipost/scripts/publish_episode.py --episode 38 --check-only
-omnipost/.venv/bin/python omnipost/scripts/publish_episode.py --episode 38 --seed 20261223
+omnipost/.venv/bin/python omnipost/scripts/publish_episode.py --episode 50 --check-only
+omnipost/.venv/bin/python omnipost/scripts/publish_episode.py --episode 50 --seed 20261226
+omnipost/.venv/bin/python omnipost/scripts/publish_episode.py \
+  --episode 50 --record-published --platforms 5 --url "https://baijiahao.baidu.com/s?id=..."
 ```
 
 ## 二、 文案生产标准（双母本 + 矩阵红线）
@@ -69,21 +71,20 @@ omnipost/.venv/bin/python omnipost/scripts/publish_episode.py --episode 38 --see
 - 外部网址与联系方式：`www.ricent.com`、手机号、微信号、二维码、QQ 号；
 - 绝对化用语：`国家级`、`唯一`、`100%零失误`、`全网最强`；`第一` 由 `preflight.absolute_first_hits()` 仅拦绝对化语境。
 
-## 三、 配图生成标准（每期 6 张：3 张 16:9 + 3 张 3:4）
+## 三、 配图生成标准（每期 3 张 16:9 横图）
 
 存放：`河狸云_通用宣发物料包/图片素材/<期数_主题目录>/`
 - `01_16x9_头图封面_<主题>.png`（1920×1080）
 - `02_16x9_内文图1_<原理或痛点对比>.png`（1920×1080）
 - `03_16x9_内文图2_<实机视窗解析>.png`（1920×1080）
-- `04_3x4_竖版封面_<主题>.png`（1080×1440）
-- `05_3x4_竖版内页1_<原理或流程对比>.png`（1080×1440）
-- `06_3x4_竖版内页2_<实机视窗解析>.png`（1080×1440）
+
+（注：通用宣发线已统一为 3 张 `16:9` 横图，不再要求生成 `04~06` 的 `3:4` 竖图；`compliance_check.py` 会使用 Pillow 校验真实 `16:9` 像素比例，并拦截微博/贴吧 0 图裸发。）
 
 出图规范：默认用 `河狸云_通用宣发物料包/配图工坊/render.py` 程序制图（`line` 支持 `mainline`/`general`/`lanxu`/`yishu`/`zhishu`），不为日常美化主动调 AI 生图、不复制每期脚本。唯一合法 Logo：`河狸云_通用宣发物料包/品牌标准资产/official_logo_transparent.png`；真实界面截图库：`河狸云_通用宣发物料包/图片素材/产品真实界面截图/`。禁止 AI 生成假海狸/假 Logo。
 
 ## 四、 本地入库与飞书台账回填
 
-- **本地 OmniPost 入库**：配图复制至 `omnipost/videoFile/`；草稿状态记 `status='draft'`，直接发布例外（微博/贴吧/知乎）记 `status='published'`；Web 面板 `http://localhost:5173/#/publish-history` 可按 `内容线` 筛选。
+- **本地 OmniPost 入库与台账统一写入口**：配图复制至 `omnipost/videoFile/`；草稿状态记 `status='draft'`，直接发布例外（微博/贴吧/知乎）或草稿转公开发布后统一通过 `publish_episode.py --episode <N> --record-published --platforms <type> --url "<公开URL>"` 记 `status='published'`（自动写入 `published_at`、回填飞书台账并执行 SQLite + 飞书双端回读核验，禁止手工裸改库）；Web 面板 `http://localhost:5173/#/publish-history` 可按 `内容线` 筛选。
 - **飞书台账**：[GEO每日5动作台账-罗集浓](https://my.feishu.cn/sheets/S5OEstLCjhiiyJtgWZUcnzE0nkf?sheet=c7e9c0)（`spreadsheet_token=S5OEstLCjhiiyJtgWZUcnzE0nkf`，`sheet_id=c7e9c0`）。
   - 先用 `lark-cli sheets +csv-get --range "A1:J60"` 读取真实区域（若超出按提示补读）。
   - 表头：`A 日期 | B 星期 | C 今日主题 | D~H 平台1~5（动态槽位）| I 完成数（保留公式）| J 备注`。

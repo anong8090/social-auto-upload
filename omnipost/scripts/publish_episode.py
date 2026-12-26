@@ -35,7 +35,7 @@ sys.path.insert(0, str(OMNIPOST_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from conf import BASE_DIR  # noqa: E402
-from myUtils import content_lines, preflight, publish_record  # noqa: E402
+from myUtils import content_lines, episode_complete, preflight, publish_record  # noqa: E402
 from myUtils.link_collector import collect_sync, _item_id_from_url  # noqa: E402
 import preflight_notify  # noqa: E402
 import failure_classify  # noqa: E402
@@ -326,37 +326,69 @@ def export_manual_package(
     body: str,
     cover: str,
     inline: List[str],
+    *,
+    platform_type: int = 0,
+    tieba_kw: str = "",
+    content_line: str = "general",
 ) -> Path:
     """为禁止自动发布的平台产出一份可直接照抄的待发内容包，绝不启动浏览器。
 
     目录结构：`<物料包>/待发布/<期数>_<选题>/<平台>/`
       - `标题.txt`：平台标题（已按平台红线校验过）
-      - `正文.md`：可直接粘贴的纯正文（母本 Markdown 语法已清洗）
-      - `01_封面.*` / `02_内文图1.*` …：按插入顺序编号的配图副本
+      - `正文.md`：可直接粘贴的纯正文（母本 Markdown 语法与内部锚点已清洗）
+      - `01_封面.*` / `02_内文图1.*`（或短图文 3 张附图）：按平台规格裁剪后的配图副本
       - `发布说明.md`：上传顺序、AI 声明勾选、发布后回填要求
     """
     out_dir = material_root / "待发布" / f"{episode}_{_safe_name(topic)}" / _safe_name(platform_name)
     out_dir.mkdir(parents=True, exist_ok=True)
+    for stale in out_dir.glob("0*_内文图*"):
+        stale.unlink(missing_ok=True)
+    for stale in out_dir.glob("0*_附图*"):
+        stale.unlink(missing_ok=True)
 
+    clean_body, anchor_hints = episode_complete.strip_inline_markers_with_hints(body)
     (out_dir / "标题.txt").write_text(title + "\n", encoding="utf-8")
-    (out_dir / "正文.md").write_text(body.strip() + "\n", encoding="utf-8")
+    (out_dir / "正文.md").write_text(clean_body + "\n", encoding="utf-8")
 
     image_lines: List[str] = []
-    if cover and Path(cover).is_file():
-        target = out_dir / f"01_封面{Path(cover).suffix}"
-        shutil.copy2(cover, target)
-        image_lines.append(f"1. `{target.name}` → 文章封面 / 头图（16:9）")
-    for idx, path in enumerate(inline, 1):
-        src = Path(path)
-        if not src.is_file():
-            continue
-        target = out_dir / f"0{idx + 1}_内文图{idx}{src.suffix}"
-        shutil.copy2(src, target)
-        image_lines.append(
-            f"{idx + 1}. `{target.name}` → 正文第 {idx} 张插图（插在第 {idx} 个二级小标题后的段落末）"
-        )
+    is_short = platform_type in SHORT_FORM_PLATFORMS
+    is_single_inline = platform_type == TOUTIAO_PLATFORM
+    if is_short:
+        gallery_sources = [p for p in ([cover] + list(inline)) if p and Path(p).is_file()]
+        for idx, path in enumerate(gallery_sources, 1):
+            src = Path(path)
+            target = out_dir / f"0{idx}_附图{idx}{src.suffix}"
+            shutil.copy2(src, target)
+            image_lines.append(f"{idx}. `{target.name}` → 短图文附图 {idx}（16:9 横图，随帖一次上传全部附图）")
+    else:
+        if cover and Path(cover).is_file():
+            target = out_dir / f"01_封面{Path(cover).suffix}"
+            shutil.copy2(cover, target)
+            image_lines.append(f"1. `{target.name}` → 文章封面 / 头图（16:9）")
+        allowed_inline = inline[:1] if is_single_inline else inline
+        for idx, path in enumerate(allowed_inline, 1):
+            src = Path(path)
+            if not src.is_file():
+                continue
+            target = out_dir / f"0{idx + 1}_内文图{idx}{src.suffix}"
+            shutil.copy2(src, target)
+            hint = anchor_hints[idx - 1] if idx - 1 < len(anchor_hints) else f"插在第 {idx} 个二级小标题后的段落末"
+            extra = "；⚠️ 今日头条正文仅支持 1 张内文图，切勿插第 2 张" if is_single_inline else ""
+            image_lines.append(f"{idx + 1}. `{target.name}` → 正文第 {idx} 张插图（{hint}{extra}）")
 
-    body_chars = len(re.sub(r"\s", "", body or ""))
+    plat_arg = str(platform_type) if platform_type else "<平台type>"
+    extra_cli = ""
+    if platform_type == TIEBA_PLATFORM and tieba_kw:
+        extra_cli += f' --tieba-kw "{tieba_kw}"'
+    if content_line and content_line != "general":
+        extra_cli += f' --content-line "{content_line}"'
+
+    body_chars = len(re.sub(r"\s", "", clean_body or ""))
+    step4 = (
+        "4. 将下方全部 `16:9` 附图随帖一次上传；"
+        if is_short
+        else "4. 按下面的锚点提示逐段插入内文图并设置封面；"
+    )
     note = "\n".join([
         f"# {platform_name} 待发内容包（第 {episode} 期）",
         "",
@@ -373,19 +405,21 @@ def export_manual_package(
         "",
         "1. 用 ego-browser 打开平台创作后台的图文发布页；",
         "2. 标题直接粘贴 `标题.txt`；",
-        "3. 正文粘贴 `正文.md`（已是纯文本，无 Markdown 标记）；",
-        "4. 按下面的顺序上传配图；",
+        "3. 正文粘贴 `正文.md`（已是纯文本，无 Markdown 与 `[[插图N]]` 标记）；",
+        step4,
         "5. 勾选平台要求的 AI 声明；",
         "6. 人工预览确认后再发布，脚本不会自动点发布。",
         "",
-        "## 配图上传顺序",
+        "## 配图上传顺序与段落锚点",
         "",
         *(image_lines or ["（本期无可用配图）"]),
         "",
-        "## 发布后回填",
+        "## 发布后一键回填（本地入库 + 飞书台账 + 回读核验）",
         "",
-        "- 把公开链接回填到飞书每日动作台账对应列；",
-        "- 在本机 OmniPost 发布记录里把该条 `draft` 改成已发布并补链接。",
+        "拿到公开链接后直接运行：",
+        "```bash",
+        f'omnipost/.venv/bin/python omnipost/scripts/publish_episode.py --episode {episode} --record-published --platforms {plat_arg}{extra_cli} --url "<公开链接>"',
+        "```",
         "",
     ])
     (out_dir / "发布说明.md").write_text(note, encoding="utf-8")
@@ -454,9 +488,12 @@ def resolve_jobs(args, episode: str) -> List[Dict[str, Any]]:
     daily_platforms = int(getattr(args, "count", 4))
     daily_tieba = DAILY_TIEBA_BARS
     explicit_bars = parse_tieba_bars(getattr(args, "tieba_kw", "") or "")
-    named, unscoped = publish_record.tieba_published_state(
-        DB_PATH, episode, content_line=content_line
-    )
+    try:
+        named, unscoped = publish_record.tieba_published_state(
+            DB_PATH, episode, content_line=content_line
+        )
+    except publish_record.PublishRecordQueryError as exc:
+        raise SystemExit(f"❌ 无法读取该期已发布记录，拒绝选台以免超出每天配额: {exc}") from exc
     published_types: set[int] = set()
     platform_slots = daily_platforms
     tieba_slots = daily_tieba
@@ -617,6 +654,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="显式恢复头条 save=0 自动存草稿。账号仍可能被平台拒绝；不能与 --publish 或 --toutiao-prepare-only 同用",
     )
     parser.add_argument("--rule-check", action="store_true", help="仅校验合规规则是否可信，不加载素材/不发布")
+    parser.add_argument(
+        "--record-published", action="store_true",
+        help="Ego 发布后一键完结：原子更新本地 publish_history / publish_drafts 并写入回读飞书台账",
+    )
+    parser.add_argument("--url", default="", help="配合 --record-published：该平台已发布的读者公开链接")
+    parser.add_argument("--ledger-date", default="", help="配合 --record-published：飞书台账日期 YYYY-MM-DD（默认取该期立项日）")
+    parser.add_argument("--ledger-note", default="", help="配合 --record-published：飞书台账 J 列状态备注（禁含链接）")
+    parser.add_argument("--no-ledger", action="store_true", help="配合 --record-published：仅完结本地数据库，不写飞书台账")
     args = parser.parse_args(argv)
 
     if args.verify_cookie and args.browser_backend == "ego":
@@ -692,6 +737,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("❌ 未能解析出标题，请用 --title 显式指定")
         return 2
 
+    if args.record_published:
+        return episode_complete.run_record_published_cli(
+            args=args,
+            db_path=DB_PATH,
+            assets=assets,
+            default_title=title,
+            forbidden_platforms=MAINLINE_FORBIDDEN_PLATFORMS,
+            short_form_platforms=SHORT_FORM_PLATFORMS,
+            long_form_platforms=LONG_FORM_PLATFORMS,
+            sync_draft_fn=sync_published_draft,
+        )
+
     jobs = resolve_jobs(args, args.episode)
     platforms: List[int] = []
     for job in jobs:
@@ -741,6 +798,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     has_cover=bool(assets["cover"]),
                     inline_count=len(assets["inline"]),
                     content_line=args.content_line,
+                    image_paths=assets["gallery"],
                 )
             except ComplianceRuleError as exc:
                 print(f"❌ 合规规则不可信，终止离线预检: {exc}", file=sys.stderr)
@@ -787,66 +845,70 @@ def main(argv: Optional[List[str]] = None) -> int:
             continue
 
         existing = None
-        if ptype in REPUBLISH_FORBIDDEN_PLATFORMS:
-            # 头条这类平台即使上次记 failed/draft，也可能已由人工在窗口里发布；
-            # 普通 --force 不再放行，必须显式 --force-retry-failed 才能重试失败。
-            existing = publish_record.find_any_attempt_record(
-                DB_PATH, args.episode, ptype, content_line=args.content_line
-            )
-            if existing:
-                status = str(existing.get("status") or "").strip()
-                if status == publish_record.STATUS_PUBLISHED:
+        try:
+            if ptype in REPUBLISH_FORBIDDEN_PLATFORMS:
+                # 头条这类平台即使上次记 failed/draft，也可能已由人工在窗口里发布；
+                # 普通 --force 不再放行，必须显式 --force-retry-failed 才能重试失败。
+                existing = publish_record.find_any_attempt_record(
+                    DB_PATH, args.episode, ptype, content_line=args.content_line
+                )
+                if existing:
+                    status = str(existing.get("status") or "").strip()
+                    if status == publish_record.STATUS_PUBLISHED:
+                        results.append({
+                            "platform": pname, "type": ptype, "status": "already_published",
+                            "url": existing.get("published_url"),
+                            "reason": "该期该平台已成功发布，禁止重复发布",
+                        })
+                        continue
+                    if not args.force_retry_failed:
+                        results.append({
+                            "platform": pname, "type": ptype, "status": "already_attempted",
+                            "url": existing.get("published_url"),
+                            "reason": (
+                                f"该期该平台已有{status}记录（id={existing.get('id')}），"
+                                "可能已由人工发布；禁止重复。确需重试失败请用 --force-retry-failed"
+                            ),
+                        })
+                        continue
+            elif ptype == TIEBA_PLATFORM and not args.force:
+                # 贴吧按吧名幂等，不能按平台类型挡：同一期要发两个不同的吧。
+                if not tieba_kw:
+                    results.append({
+                        "platform": pname, "type": ptype, "status": "blocked",
+                        "reason": "贴吧任务缺少吧名",
+                    })
+                    continue
+                named_bars, unscoped_tieba = publish_record.tieba_published_state(
+                    DB_PATH, args.episode, content_line=args.content_line
+                )
+                if unscoped_tieba:
                     results.append({
                         "platform": pname, "type": ptype, "status": "already_published",
-                        "url": existing.get("published_url"),
-                        "reason": "该期该平台已成功发布，禁止重复发布",
+                        "tieba_kw": tieba_kw,
+                        "reason": "该期已有未记录吧名的贴吧成功发布，无法确认是哪个吧，禁止再发",
                     })
                     continue
-                if not args.force_retry_failed:
+                if tieba_kw in named_bars:
                     results.append({
-                        "platform": pname, "type": ptype, "status": "already_attempted",
-                        "url": existing.get("published_url"),
-                        "reason": (
-                            f"该期该平台已有{status}记录（id={existing.get('id')}），"
-                            "可能已由人工发布；禁止重复。确需重试失败请用 --force-retry-failed"
-                        ),
+                        "platform": pname, "type": ptype, "status": "already_published",
+                        "tieba_kw": tieba_kw,
+                        "reason": f"该期贴吧「{tieba_kw}」已发布，禁止重复发帖",
                     })
                     continue
-        elif ptype == TIEBA_PLATFORM and not args.force:
-            # 贴吧按吧名幂等，不能按平台类型挡：同一期要发两个不同的吧。
-            if not tieba_kw:
-                results.append({
-                    "platform": pname, "type": ptype, "status": "blocked",
-                    "reason": "贴吧任务缺少吧名",
-                })
-                continue
-            named_bars, unscoped_tieba = publish_record.tieba_published_state(
-                DB_PATH, args.episode, content_line=args.content_line
-            )
-            if unscoped_tieba:
-                results.append({
-                    "platform": pname, "type": ptype, "status": "already_published",
-                    "tieba_kw": tieba_kw,
-                    "reason": "该期已有未记录吧名的贴吧成功发布，无法确认是哪个吧，禁止再发",
-                })
-                continue
-            if tieba_kw in named_bars:
-                results.append({
-                    "platform": pname, "type": ptype, "status": "already_published",
-                    "tieba_kw": tieba_kw,
-                    "reason": f"该期贴吧「{tieba_kw}」已发布，禁止重复发帖",
-                })
-                continue
-        elif not args.force:
-            existing = publish_record.find_published_record(
-                DB_PATH, args.episode, ptype, content_line=args.content_line
-            )
-            if existing:
-                results.append({
-                    "platform": pname, "type": ptype, "status": "already_published",
-                    "url": existing.get("published_url"), "reason": "该期该平台已成功发布，跳过（--force 可覆盖）",
-                })
-                continue
+            elif not args.force:
+                existing = publish_record.find_published_record(
+                    DB_PATH, args.episode, ptype, content_line=args.content_line
+                )
+                if existing:
+                    results.append({
+                        "platform": pname, "type": ptype, "status": "already_published",
+                        "url": existing.get("published_url"), "reason": "该期该平台已成功发布，跳过（--force 可覆盖）",
+                    })
+                    continue
+        except publish_record.PublishRecordQueryError as exc:
+            print(f"❌ 数据库查重失败，终止本轮发布以防重复发稿: {exc}", file=sys.stderr)
+            return 2
 
         body = (
             assets["long_body_by_platform"].get(ptype, assets["long_body"])
@@ -866,6 +928,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 has_cover=bool(assets["cover"]),
                 inline_count=len(assets["inline"]),
                 content_line=args.content_line,
+                image_paths=assets["gallery"],
             )
         except ComplianceRuleError as exc:
             # 规则本身不可信：整批终止，不逐平台尝试发布
@@ -953,6 +1016,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 package_dir = export_manual_package(
                     Path(args.base), args.episode, assets["topic"], pname,
                     platform_title, body, assets["cover"], assets["inline"],
+                    platform_type=ptype, tieba_kw=tieba_kw, content_line=args.content_line,
                 )
             except Exception as exc:  # noqa: BLE001
                 error_msg = f"待发内容包生成失败: {exc}"

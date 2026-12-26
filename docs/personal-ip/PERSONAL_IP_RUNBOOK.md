@@ -2,9 +2,9 @@
 
 > 适用：`market_for_team` 仓库内、个人 IP 独立线（微信公众号 + 小红书 + X）。
 >
-> 两条铁律：**只存草稿，不点发布**；**存完必须回读核验**。
+> 三条铁律：**只存草稿，不点发布**（X 原创须当次明确确认）；**存完必须回读核验**；**统一不勾选 AI 生成/合成内容声明**（`personal.ai_declare = false`，2026-12-25 定版）。日常浏览器操作统一优先走 `ego-browser`，离线合规预检统一走下方脚本 `--check-only`。
 >
-> 与 `~/.agents/skills/personal-ip-ai-content/references/publishing.md` 配套使用。
+> 与 `~/.agents/skills/personal-ip-ai-content/references/publishing.md` 及 [docs/rules/personal-ip.md](../rules/personal-ip.md) 配套使用。
 
 ## 0. 每次开工前
 
@@ -147,8 +147,8 @@ omnipost/.venv/bin/python omnipost/scripts/split_ip_longform.py \
 | 长文明细 | `logs/ai_share_longform_<YYYYMMDD_HHMMSS>.json` |
 | 长文截图 | `logs/wechat_mp_draft_longform_<stamp>.png` |
 | 公众号截图 | `omnipost/cookiesFile/wechat_mp_draft_saved.png` |
-| 选题登记 | `PERSONAL_IP_TOPICS.md` |
-| 发布序列 | `PERSONAL_IP_SEQUENCE.md` |
+| 选题登记 | `docs/personal-ip/PERSONAL_IP_TOPICS.md` |
+| 发布序列 | `docs/personal-ip/PERSONAL_IP_SEQUENCE.md` |
 
 - 个人 IP 独立线不写 `publish_history`；不要用主线台账判断个人 IP 是否成功。
 - 每期结束后更新 `PERSONAL_IP_TOPICS.md` 的状态与链接，并视情况更新 `PERSONAL_IP_SEQUENCE.md`。

@@ -15,10 +15,11 @@ OMNIPOST_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(OMNIPOST_DIR))
 
 from myUtils import content_lines  # noqa: E402
+from scripts import compliance_check as cc  # noqa: E402
 from scripts.x_thread_prepare import tweet_weight  # noqa: E402
 
 CAPTION_LIMIT = 256
-# 个人 IP 线品牌词从 content_lines.json 读取；这里只拦公众号元数据和外链。
+# 个人 IP 线品牌词与零容忍词统一由 compliance_check.check_personal_text_compliance 校验；这里额外拦公众号导流与外链。
 LEAK_TERMS = (
     "公众号",
     "微信",
@@ -28,21 +29,27 @@ LEAK_TERMS = (
 )
 
 
-def check_caption(text: str) -> list[str]:
+def check_caption_with_warnings(text: str) -> tuple[list[str], list[str]]:
     raw = (text or "").strip()
     errors: list[str] = []
+    warnings: list[str] = []
     if not raw:
         errors.append("说明文字为空：发布文章必须填写「为你的文章添加说明文字」")
-        return errors
+        return errors, warnings
     weight = tweet_weight(raw)
     if weight > CAPTION_LIMIT:
         errors.append(f"说明文字计权 {weight} 超过上限 {CAPTION_LIMIT}")
     leaks = [term for term in LEAK_TERMS if term in raw]
-    leaks.extend(
-        term for term in content_lines.forbidden_brand_terms("personal") if term in raw
-    )
     if leaks:
         errors.append("说明文字含品牌、公众号或外链：" + "、".join(dict.fromkeys(leaks)))
+    personal_errors, personal_warnings = cc.check_personal_text_compliance(raw, strict_brand_desensitize=True)
+    errors.extend(personal_errors)
+    warnings.extend(personal_warnings)
+    return errors, warnings
+
+
+def check_caption(text: str) -> list[str]:
+    errors, _ = check_caption_with_warnings(text)
     return errors
 
 
@@ -54,8 +61,10 @@ def main() -> int:
     if (args.text is None) == (args.file is None):
         parser.error("必须只提供 --text 或 --file 之一")
     text = args.text if args.text is not None else Path(args.file).read_text(encoding="utf-8")
-    errors = check_caption(text)
+    errors, warnings = check_caption_with_warnings(text)
     weight = tweet_weight((text or "").strip())
+    for warn in warnings:
+        print(f"WARN: {warn}", file=sys.stderr)
     if errors:
         print("FAIL")
         for err in errors:

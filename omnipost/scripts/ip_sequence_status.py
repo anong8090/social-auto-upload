@@ -26,8 +26,31 @@ DEFAULT_SEQUENCE = PROJECT_DIR / "docs" / "personal-ip" / "PERSONAL_IP_SEQUENCE.
 LOGS_DIR = PROJECT_DIR / "logs"
 
 DATE_DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:[_-].*)?$")
+RETIRED_STATUS_MARKERS = ("已合并", "已删除", "作废")
 REGISTRY_HEADER = ["日期", "标题", "一句话判断", "支柱", "层级", "状态", "目录", "平台链接"]
 SEQUENCE_HEADER = ["序号", "层级", "支柱", "选题", "状态", "日期", "平台", "链接", "备注"]
+
+
+def _is_retired_status(status_text: str) -> bool:
+    return any(marker in (status_text or "") for marker in RETIRED_STATUS_MARKERS)
+
+
+def _extract_registered_date_dir(raw_dir: str, root: Path) -> Optional[str]:
+    text = (raw_dir or "").strip()
+    if not text:
+        return None
+    if text.startswith("/"):
+        try:
+            rel = Path(text).expanduser().resolve().relative_to(root.resolve())
+        except ValueError:
+            return None
+        parts = rel.parts
+    else:
+        parts = Path(text).parts
+    if not parts:
+        return None
+    top = parts[0]
+    return top if DATE_DIR_RE.match(top) else None
 
 
 def _clean_cell(value: str) -> str:
@@ -94,8 +117,9 @@ def _has_draft_log(date: str) -> bool:
 
 def _status_for(day_dir: Path, registry: Dict[str, Dict[str, str]]) -> str:
     row = registry.get(day_dir.name)
-    if row and row.get("状态") in ("已存草稿", "已发布", "作废"):
-        return row["状态"]
+    row_state = (row.get("状态") or "").strip() if row else ""
+    if row_state and row_state != "已写":
+        return row_state
     if _has_draft_log(day_dir.name):
         return "已存草稿"
     return "已写"
@@ -105,11 +129,15 @@ def status(root: Path, registry_path: Path) -> int:
     if not root.exists():
         print(f"❌ 内容线根目录不存在：{root}", file=sys.stderr)
         return 2
-    registry = {
-        row.get("目录", ""): row
-        for row in _parse_table(registry_path, REGISTRY_HEADER)
-        if row.get("目录")
-    }
+    registry: Dict[str, Dict[str, str]] = {}
+    for row in _parse_table(registry_path, REGISTRY_HEADER):
+        raw_dir = row.get("目录", "")
+        if not raw_dir:
+            continue
+        registry.setdefault(raw_dir, row)
+        top_dir = _extract_registered_date_dir(raw_dir, root)
+        if top_dir:
+            registry.setdefault(top_dir, row)
     days = _iter_day_dirs(root)
     if not days:
         print("没有找到日期目录。")
@@ -159,14 +187,20 @@ def verify(root: Path, registry_path: Path, sequence_path: Path) -> int:
         print(f"❌ 内容线根目录不存在：{root}", file=sys.stderr)
         return 2
     registry_rows = _parse_table(registry_path, REGISTRY_HEADER)
-    registered = {
-        row.get("目录", "")
+    all_registered = {
+        top_dir
         for row in registry_rows
-        if row.get("目录") and DATE_DIR_RE.match(Path(row["目录"]).name)
+        if (top_dir := _extract_registered_date_dir(row.get("目录", ""), root))
+    }
+    active_registered = {
+        top_dir
+        for row in registry_rows
+        if (top_dir := _extract_registered_date_dir(row.get("目录", ""), root))
+        and not _is_retired_status(row.get("状态", ""))
     }
     actual = {day_dir.name for day_dir in _iter_day_dirs(root)}
-    missing_rows = sorted(actual - registered)
-    missing_dirs = sorted(registered - actual)
+    missing_rows = sorted(actual - all_registered)
+    missing_dirs = sorted(active_registered - actual)
 
     issues: List[str] = []
     if missing_rows:

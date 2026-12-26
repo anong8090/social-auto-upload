@@ -27,7 +27,7 @@ OMNIPOST_DIR = Path(__file__).resolve().parent.parent
 import sys
 sys.path.insert(0, str(OMNIPOST_DIR))
 
-from myUtils import content_lines, preflight  # noqa: E402
+from myUtils import content_lines, personal_compliance, preflight  # noqa: E402
 
 # ============================================================ 动态违规词库加载（fail-closed、只读观察词）
 
@@ -187,6 +187,34 @@ def find_markdown_leaks(body: str) -> List[str]:
 
 # ============================================================ 核心合规检查
 
+def validate_16x9_images(image_paths: Optional[List[str]]) -> List[str]:
+    """用 Pillow 校验通用宣发 16:9 配图可读且宽高比合规（约 1.78:1），拦截错传的竖图/方图。"""
+    if not image_paths:
+        return []
+    try:
+        from PIL import Image as _Img
+    except ImportError:
+        return ["运行环境缺少 Pillow (PIL) 依赖，无法校验 16:9 配图像素比例，拒绝静默放行"]
+    problems: List[str] = []
+    target_ratio = 16 / 9
+    for raw_path in image_paths:
+        if not raw_path:
+            continue
+        p = Path(raw_path)
+        if not p.is_file():
+            problems.append(f"配图文件不存在: {p.name}")
+            continue
+        try:
+            with _Img.open(p) as im:
+                w, h = im.size
+        except Exception as exc:
+            problems.append(f"配图无法解码 ({p.name}): {type(exc).__name__}")
+            continue
+        if h <= 0 or abs((w / h) - target_ratio) > 0.06:
+            problems.append(f"配图 {p.name} 尺寸 {w}×{h} 非 16:9 横图（通用宣发统一只用 16:9 配图）")
+    return problems
+
+
 def compliance_check(
     title: str,
     body: str,
@@ -195,6 +223,7 @@ def compliance_check(
     has_cover: bool,
     inline_count: int = 0,
     content_line: Optional[str] = None,
+    image_paths: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """返回结构化合规结果。
 
@@ -288,11 +317,13 @@ def compliance_check(
     if leaks:
         problems.append(f"正文残留 Markdown 源码: {', '.join(leaks)}")
 
-    # 5) 封面图要求
+    # 5) 封面图与动态配图要求
     if platform_type in preflight.COVER_REQUIRED_PLATFORMS and not has_cover:
         problems.append("该平台要求 16:9 封面，但未找到 01_16x9 头图")
+    elif platform_type in SHORT_FORM_PLATFORMS and not has_cover and inline_count < 1:
+        problems.append("该动态平台至少需要 1 张 16:9 配图，当前为 0 张")
 
-    # 6) 内文图要求
+    # 6) 内文图数量与真实 16:9 像素比例要求
     if platform_type in SINGLE_INLINE_IMAGE_PLATFORMS:
         # 头条正文只放得下一个图片块（插第二张会替换第一张）
         if inline_count < 1:
@@ -302,6 +333,8 @@ def compliance_check(
     elif platform_type in INLINE_IMAGE_PLATFORMS and inline_count < 2:
         problems.append(f"该平台要求正文穿插 2 张 16:9 内文图，当前仅 {inline_count} 张")
 
+    problems.extend(validate_16x9_images(image_paths))
+
     return {
         "passed": len(problems) == 0,
         "problems": problems,
@@ -309,6 +342,28 @@ def compliance_check(
         "matched_banned": matched_banned,
         "matched_suspicious": matched_suspicious,
     }
+
+
+# ============================================================ 个人 IP 四端统一文本合规闸门（实现收口于 myUtils.personal_compliance）
+
+_PUBLIC_LEVEL_RULES_PATH = personal_compliance.DEFAULT_PUBLIC_LEVEL_RULES_PATH
+load_public_level_rules = personal_compliance.load_public_level_rules
+check_public_level = personal_compliance.check_public_level
+
+
+def check_personal_text_compliance(
+    text: str,
+    *,
+    strict_brand_desensitize: bool = False,
+    rules_path: Path = _PUBLIC_LEVEL_RULES_PATH,
+) -> tuple[List[str], List[str]]:
+    return personal_compliance.check_personal_text_compliance(
+        text,
+        strict_brand_desensitize=strict_brand_desensitize,
+        rules_path=rules_path,
+        banned_words=BANNED_WORDS,
+        rule_load_error=_RULE_LOAD_ERROR,
+    )
 
 
 # ============================================================ CLI 入口（手动验样用）

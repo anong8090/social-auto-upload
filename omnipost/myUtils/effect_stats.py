@@ -35,6 +35,8 @@ _TIEBA_LABELS = {
 _ZHIHU_COUNTS = {
     "voteupCount": "like_count",
     "commentCount": "comment_count",
+    "collectedCount": "collect_count",
+    "favlistsCount": "collect_count",
 }
 
 _WECHAT_COUNTS = {

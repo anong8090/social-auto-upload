@@ -52,6 +52,11 @@ omnipost/.venv/bin/python omnipost/scripts/publish_episode.py --episode 38 --che
 omnipost/.venv/bin/python omnipost/scripts/publish_episode.py --episode 38 --seed 20261223
 # 已有产品素材目录（39-47 意枢 / 48 知枢）
 omnipost/.venv/bin/python omnipost/scripts/publish_episode.py --episode 48 --content-line zhishu --check-only
+# ego 后台发布完成后一键落库 + 回填飞书台账并双端回读核验
+omnipost/.venv/bin/python omnipost/scripts/publish_episode.py \
+  --episode 50 --record-published --platforms 5 --url "https://baijiahao.baidu.com/s?id=..."
+# 每日双线对账与已绑账号容量只读预检（08:30 定时任务同源）
+omnipost/.venv/bin/python omnipost/scripts/run_daily_preflight.py --dry-run
 
 # 个人 IP 每日短稿（小红书/公众号，只存草稿）
 omnipost/.venv/bin/python omnipost/scripts/publish_ai_share.py --date 2026-11-09 --check-only
@@ -71,7 +76,7 @@ omnipost/.venv/bin/python omnipost/scripts/x_article_caption_check.py --file <�
   - 个人 IP：`11-新媒体与分享/个人IP运营/个人IP内容生产｜论点去重与图文交付经验.md`
 - **纠正即固化**：被纠正/警告/出事故的问题，同一轮必须落到脚本检查或结构硬拦截，都做不到才补文字规矩并写明原因。
 - **排障留 DEAD ENDS**：排障收尾逐条记下已试且不通的路及原因，写进对应规则或 [docs/平台排障与实测记录.md](docs/平台排障与实测记录.md)。
-- **存量脚本基线（只许减不许增）**：2026-12-23 点数：`legacy_scripts/` 根层 `.py` 39 个（git 跟踪 22），`legacy_scripts/debug/` 未跟踪 21 个，合计 60 个；根目录 `login_*.py` 7 个（总计 67 个）。新能力一律进 `omnipost/` 统一入口。
+- **存量脚本基线（只许减不许增）**：2026-12-26 已清零：历史 `legacy_scripts/`（60 个）与根目录 `login_*.py`（7 个）共 67 个一次性脚本已全部清理归零（当前基线 **0** 个，严禁回潮）。所有发布、回填、对账与预检能力一律进 `omnipost/` 统一入口。
 
 ---
 

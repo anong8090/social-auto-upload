@@ -148,6 +148,15 @@ def _always_send_summary(cli_flag: bool) -> bool:
     return raw in {"1", "true", "yes", "on"}
 
 
+def _effect_stats_enabled(cli_flag: bool) -> bool:
+    """默认关闭基于旧 cookiesFile 的无头浏览器效果回收，避免每日空转 70 秒；支持显式开启。"""
+    if cli_flag:
+        return True
+    file_values = preflight_notify.env_file_values(CONFIG_PATH)
+    raw = (os.environ.get("LARK_ENABLE_EFFECT_STATS") or file_values.get("LARK_ENABLE_EFFECT_STATS") or "").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
+
+
 def read_feishu_general_ledger(target_date: str, ledger_cfg: Dict[str, Any]) -> Dict[str, Any]:
     return daily_reconcile.read_feishu_general_ledger(
         target_date, ledger_cfg, env_values=preflight_notify.env_file_values(CONFIG_PATH)
@@ -355,9 +364,18 @@ def _run_once(args: argparse.Namespace, task_id: str, window: str, now: datetime
                     error_reason = preflight_notify.redact_error(exc, webhook, secret)
                     break
 
-        effect_result = _run_effect_stats() if not config_error else {
-            "ok": False, "platforms": list(DAILY_EFFECT_PLATFORMS), "exit_code": None, "error": "skipped_on_config_error",
-        }
+        if config_error:
+            effect_result = {
+                "ok": False, "skipped": True, "platforms": list(DAILY_EFFECT_PLATFORMS),
+                "exit_code": None, "error": "skipped_on_config_error",
+            }
+        elif _effect_stats_enabled(bool(getattr(args, "with_effect_stats", False))):
+            effect_result = _run_effect_stats()
+        else:
+            effect_result = {
+                "ok": None, "skipped": True, "platforms": [],
+                "exit_code": None, "error": "disabled_by_default_under_ego",
+            }
         results = account_check.get("results") or []
         failed = [r for r in results if not r.get("ok")]
 
@@ -409,7 +427,8 @@ def _run_once(args: argparse.Namespace, task_id: str, window: str, now: datetime
             "personal_published": (personal_report or {}).get("published_count", 0),
             "personal_target": (personal_report or {}).get("daily_target", 0),
             "personal_drafts": len((personal_report or {}).get("draft_titles") or []),
-            "effect_stats_ok": bool(effect_result.get("ok")),
+            "effect_stats_skipped": bool(effect_result.get("skipped")),
+            "effect_stats_ok": effect_result.get("ok"),
             "effect_stats_exit_code": effect_result.get("exit_code"),
             "effect_stats_error": effect_result.get("error"),
             "effect_stats_platforms": effect_result.get("platforms"),
@@ -565,6 +584,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="严格只读预演对账结果，不写文件、不发飞书")
     parser.add_argument("--reconcile-date", default="", help="指定对账日期 YYYY-MM-DD（须配合 --dry-run）")
     parser.add_argument("--send-summary", action="store_true", help="即使全绿无异常也推送 3 行极简对账单")
+    parser.add_argument("--with-effect-stats", action="store_true", help="显式附带运行旧 cookiesFile 效果回收（默认关闭）")
     parser.add_argument("--quiet", "-q", action="store_true", help="正常时静默终端输出")
     args = parser.parse_args(argv)
 

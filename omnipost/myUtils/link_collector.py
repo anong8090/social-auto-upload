@@ -368,6 +368,7 @@ def _is_public_dayu_url(url: str) -> bool:
         re.match(r"^https?://mp\.dayu\.com/dashboard/article/detail/[A-Za-z0-9_-]+", u)
         or re.match(r"^https?://mp\.dayu\.com/content/[A-Za-z0-9_-]+", u)
         or re.match(r"^https?://mp\.dayu\.com/article/[A-Za-z0-9_-]+", u)
+        or re.match(r"^https?://mparticle\.uc\.cn/article\.html\?(?=.*(?:wm_aid|wm_id)=[A-Za-z0-9_-]+).+", u)
     )
 
 
@@ -402,9 +403,10 @@ async def collect(
             if not _is_public_qiehao_url(url):
                 print(f"⚠️ 企鹅号链接不是公开文章页，已丢弃: {url}", flush=True)
                 return ""
-        # 大鱼号同理：写稿页/预览页不是公开链接，不能回填台账。
+        # 大鱼号同理：写稿页/预览页不是公开链接，不能回填台账（mparticle.uc.cn 靠 query 传 wm_aid，不截断）。
         if platform_type == 14 and url:
-            url = url.split("?", 1)[0]
+            if "mparticle.uc.cn" not in url:
+                url = url.split("?", 1)[0]
             if not _is_public_dayu_url(url):
                 print(f"⚠️ 大鱼号链接不是公开文章页，已丢弃: {url}", flush=True)
                 return ""

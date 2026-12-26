@@ -277,12 +277,25 @@ def load_assets(
     gallery: List[Path] = []
     if image_dir:
         pngs = sorted(image_dir.glob("*.png"))
-        cover = next((p for p in pngs if "01_" in p.name and "16x9" in p.name), None)
-        if not cover:
-            cover = next((p for p in pngs if "16x9" in p.name), pngs[0] if pngs else None)
-        inline_files = [p for p in pngs if "16x9" in p.name and p != cover][:2]
+        # 通用宣发只使用 3 张 16:9 横图（不再消费 3:4 竖图，也不允许拿 3:4 竖图兜底充当封面）
+        landscape_pngs = [p for p in pngs if "16x9" in p.name]
+        if not landscape_pngs:
+            for candidate in pngs:
+                if "3x4" in candidate.name or "2.35x1" in candidate.name:
+                    continue
+                try:
+                    from PIL import Image as _Img
+                    with _Img.open(candidate) as _im:
+                        if _im.height and abs((_im.width / _im.height) - (16 / 9)) <= 0.08:
+                            landscape_pngs.append(candidate)
+                except Exception:
+                    continue
+        cover = next((p for p in landscape_pngs if "01_" in p.name), None)
+        if not cover and landscape_pngs:
+            cover = landscape_pngs[0]
+        inline_files = [p for p in landscape_pngs if p != cover][:2]
         inline = inline_files
-        gallery = [p for p in pngs if "16x9" in p.name][:3]
+        gallery = landscape_pngs[:3]
         if not gallery and cover:
             gallery = [cover]
 
