@@ -38,6 +38,7 @@
 - [ ] 小红书与微信公众号通用线隔离逻辑未被削弱；新增平台时同步更新 `docs/rules/general-publish.md` 的平台规则表（标题红线、AI 声明、取链接方式）。
 - [ ] 历史 `legacy_scripts/` 与根目录 `login_*.py` 已全部清零（基线 0），严禁新建一次性脚本；新能力一律进 `omnipost/` 统一入口。
 - [ ] setup/start/stop 脚本双击可用（改动后在 macOS 实测一遍；涉及 Windows 的 .bat 同步核对）。
+- [ ] 所有改动均在功能分支提交并通过 PR 合并入 `main`（远端 Ruleset + 本地 `.githooks/` 双重拦截直提/直推；首次克隆须运行 `git config core.hooksPath .githooks`），合入后同步 `main` 并以 `git branch -d` 安全删本地分支。
 
 ## C. 审查分级与轮次（发布与代码变更共用）
 

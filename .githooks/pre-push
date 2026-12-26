@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+default_branch="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)"
+default_branch="${default_branch:-main}"
+protected_ref="refs/heads/$default_branch"
+
+while IFS=' ' read -r local_ref local_sha remote_ref remote_sha || [ -n "${remote_ref:-}" ]; do
+  if [ "${remote_ref:-}" = "$protected_ref" ]; then
+    echo "错误：禁止直接推送到远端默认分支 '$default_branch'。" >&2
+    echo "请推送功能分支并通过 PR 合并（远端 Ruleset 同样拦截直推）。" >&2
+    exit 1
+  fi
+done
