@@ -698,6 +698,8 @@ def main(argv: List[str] | None = None) -> int:
         print("ℹ️  小红书草稿只在该窗口的 profile 里；本脚本结束不会关闭它")
 
     ai_declare = content_lines.should_declare_ai("personal")
+    xhs_original_declare = content_lines.should_declare_xhs_original("personal")
+    xhs_allow_copy = content_lines.should_allow_xhs_copy("personal")
     results = []
     for ptype in platforms:
         label = PLATFORM_LABELS[ptype]
@@ -711,6 +713,8 @@ def main(argv: List[str] | None = None) -> int:
                     tags=tags,
                     account_file=accounts,
                     ai_generated=ai_declare,
+                    original_declare=xhs_original_declare,
+                    allow_copy=xhs_allow_copy,
                     is_draft=True,      # 强制存草稿
                     dry_run=False,
                     cdp_endpoint=cdp_endpoint,

@@ -501,6 +501,70 @@ class XiaoHongShuBaseUploader(BaseVideoUploader):
             xiaohongshu_logger.warning(_msg("😵", f"设置内容类型声明失败: {e}"))
             return False
 
+    async def _set_custom_switch(self, page: Page, label_text: str, target_checked: bool) -> bool:
+        """设置小红书发布页 custom-switch-card 开关（原创声明 / 允许正文复制）并回读核验。"""
+        state = await page.evaluate(
+            """([labelText, targetChecked]) => {
+                const el = Array.from(document.querySelectorAll('.custom-switch-text-content'))
+                  .find((node) => (node.textContent || '').includes(labelText));
+                const card = el ? el.closest('.custom-switch-card') : null;
+                if (!card) return { found: false };
+                const inp = card.querySelector('input[type="checkbox"]');
+                if (!inp) return { found: true, hasInput: false };
+                const before = Boolean(inp.checked);
+                if (before !== Boolean(targetChecked)) {
+                  card.scrollIntoView({ block: 'center' });
+                  const sw = card.querySelector('.d-switch') || inp;
+                  sw.click();
+                }
+                return { found: true, hasInput: true, before, clicked: before !== Boolean(targetChecked) };
+            }""",
+            [label_text, bool(target_checked)],
+        )
+        if not state.get("found") or not state.get("hasInput"):
+            raise RuntimeError(f"小红书发布页未找到「{label_text}」开关，已停止提交")
+        if state.get("clicked"):
+            await page.wait_for_timeout(600)
+            if label_text == "原创声明" and target_checked:
+                confirm_btn = page.get_by_role("button", name="声明原创").first
+                if await confirm_btn.count():
+                    await page.evaluate(
+                        """() => {
+                            const btn = Array.from(document.querySelectorAll('button'))
+                              .find((b) => (b.textContent || '').trim() === '声明原创');
+                            const box = btn && btn.parentElement
+                              ? btn.parentElement.querySelector('.d-checkbox-simulator, .d-checkbox, input[type="checkbox"]')
+                              : null;
+                            if (box) box.click();
+                        }"""
+                    )
+                    await page.wait_for_timeout(400)
+                    await confirm_btn.click()
+                    await page.wait_for_timeout(800)
+        final_checked = await page.evaluate(
+            """(labelText) => {
+                const el = Array.from(document.querySelectorAll('.custom-switch-text-content'))
+                  .find((node) => (node.textContent || '').includes(labelText));
+                const card = el ? el.closest('.custom-switch-card') : null;
+                const inp = card ? card.querySelector('input[type="checkbox"]') : null;
+                return inp ? Boolean(inp.checked) : null;
+            }""",
+            label_text,
+        )
+        if final_checked is not bool(target_checked):
+            raise RuntimeError(
+                f"小红书「{label_text}」回读校验未生效（期望={target_checked}，实际={final_checked}）"
+            )
+        xiaohongshu_logger.success(
+            _msg("🥳", f"已确认小红书「{label_text}」={'开启' if target_checked else '关闭'}")
+        )
+        return True
+
+    async def set_original_and_copy_switches(self, page: Page) -> None:
+        """按配置统一设置小红书「原创声明」与「允许正文复制」开关。"""
+        await self._set_custom_switch(page, "原创声明", getattr(self, "original_declare", True))
+        await self._set_custom_switch(page, "允许正文复制", getattr(self, "allow_copy", False))
+
     async def _dismiss_blocking_overlays(self, page: Page) -> None:
         """关闭可能挡住发布按钮的下拉/弹层或新手引导。"""
         try:
@@ -706,6 +770,8 @@ class XiaoHongShuVideo(XiaoHongShuBaseUploader):
         dry_run: bool = False,
         ai_generated: bool = False,
         is_draft: bool = False,
+        original_declare: bool = True,
+        allow_copy: bool = False,
     ):
         super().__init__(
             publish_date=publish_date,
@@ -722,6 +788,8 @@ class XiaoHongShuVideo(XiaoHongShuBaseUploader):
         self.dry_run = bool(dry_run)
         self.ai_generated = bool(ai_generated)
         self.is_draft = bool(is_draft)
+        self.original_declare = bool(original_declare)
+        self.allow_copy = bool(allow_copy)
 
     async def validate_upload_args(self):
         await self.validate_base_args()
@@ -820,6 +888,7 @@ class XiaoHongShuVideo(XiaoHongShuBaseUploader):
         await self.fill_meta(page)
 
         await self.set_ai_content_declaration(page)
+        await self.set_original_and_copy_switches(page)
 
         await self.set_thumbnail(page, self.thumbnail_path)
 
@@ -979,6 +1048,8 @@ class XiaoHongShuNote(XiaoHongShuBaseUploader):
         is_draft: bool = False,
         keep_window_open: bool = False,
         cdp_endpoint: str = "",
+        original_declare: bool = True,
+        allow_copy: bool = False,
     ):
         super().__init__(
             publish_date=publish_date,
@@ -1002,6 +1073,8 @@ class XiaoHongShuNote(XiaoHongShuBaseUploader):
         self.dry_run = bool(dry_run)
         self.ai_generated = bool(ai_generated)
         self.is_draft = bool(is_draft)
+        self.original_declare = bool(original_declare)
+        self.allow_copy = bool(allow_copy)
 
     async def validate_upload_args(self):
         await self.validate_base_args()
@@ -1050,6 +1123,7 @@ class XiaoHongShuNote(XiaoHongShuBaseUploader):
         await self.fill_meta(page)
 
         await self.set_ai_content_declaration(page)
+        await self.set_original_and_copy_switches(page)
 
         if self.publish_strategy == XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED and self.publish_date != 0:
             await self.set_schedule_time_xiaohongshu(page, self.publish_date)

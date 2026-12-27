@@ -171,6 +171,47 @@
     return "已勾选「笔记含AI合成内容」";
   }
 
+  async function setCustomSwitch(labelText, targetChecked) {
+    const findCard = () => {
+      const el = [...document.querySelectorAll(".custom-switch-text-content")].find((node) =>
+        (node.textContent || "").includes(labelText)
+      );
+      return el ? el.closest(".custom-switch-card") : null;
+    };
+    const card = await waitFor(findCard, 6000);
+    if (!card) return `未找到「${labelText}」开关`;
+    const inp = card.querySelector('input[type="checkbox"]');
+    if (!inp) return `「${labelText}」开关缺少 checkbox 状态`;
+    if (Boolean(inp.checked) === Boolean(targetChecked)) {
+      return `「${labelText}」已为${targetChecked ? "开启" : "关闭"}`;
+    }
+    card.scrollIntoView({ block: "center" });
+    const sw = card.querySelector(".d-switch") || inp;
+    sw.click();
+    await sleep(600);
+    if (labelText === "原创声明" && targetChecked) {
+      const confirmBtn = await waitFor(
+        () => [...document.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "声明原创"),
+        4000
+      );
+      if (confirmBtn) {
+        const container = confirmBtn.parentElement;
+        const agreeBox = container && container.querySelector('.d-checkbox-simulator, .d-checkbox, input[type="checkbox"]');
+        if (agreeBox) {
+          agreeBox.click();
+          await sleep(400);
+        }
+        confirmBtn.click();
+        await sleep(800);
+      }
+    }
+    const finalChecked = Boolean(inp.checked);
+    if (finalChecked !== Boolean(targetChecked)) {
+      throw new Error(`「${labelText}」回读状态未生效（期望=${targetChecked}，实际=${finalChecked}）`);
+    }
+    return `已将「${labelText}」设为${targetChecked ? "开启" : "关闭"}`;
+  }
+
   async function fill(payload) {
     const report = [];
     progress("开始填入…");
@@ -198,6 +239,14 @@
       }
     } else {
       report.push("按内容线配置跳过 AI 声明");
+    }
+    if (typeof payload.xhs_original_declare === "boolean") {
+      progress("设置原创声明…");
+      report.push(await setCustomSwitch("原创声明", payload.xhs_original_declare));
+    }
+    if (typeof payload.xhs_allow_copy === "boolean") {
+      progress("设置正文复制开关…");
+      report.push(await setCustomSwitch("允许正文复制", payload.xhs_allow_copy));
     }
     report.push("未点击发布，请复核后自行操作");
     restoreTitle();

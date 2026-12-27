@@ -8,6 +8,7 @@
 - **与通用宣发完全隔离**：不进通用随机池、不回填通用线飞书台账、不复用主线母本/段落/话题/配图。
 - **只存草稿，绝不发布**：`publish_ai_share.py` 与 `publish_ai_share_longform.py` 均不提供 `--publish`，传入 `--publish` / `--no-draft` / `--direct` 直接报错退出；强制 `is_draft=True`。
 - **不勾选 AI 生成声明（2026-12-25 定版）**：个人 IP 线（小红书、微信公众号、X）一律**不主动勾选**「笔记含AI合成内容 / 含AI生成内容」声明（由 `omnipost/myUtils/content_lines.json` 的 `personal.ai_declare = false` 声明式驱动，脚本、桥接扩展与 `ego-browser` 填草稿统一遵循，回读时确认未误勾；通用宣发主线仍按各平台原规则执行）。
+- **小红书必勾原创且禁正文复制（2026-12-27 定版）**：小红书笔记一律开启「**原创声明**」并关闭「**允许正文复制**」（由 `omnipost/myUtils/content_lines.json` 的 `personal.xhs_original_declare = true`、`personal.xhs_allow_copy = false` 声明式驱动，上传器、桥接扩展、`fill_daily_browser.py` 与 `ego-browser` 填发/编辑统一遵循并回读确认）。
 - **X 发布与反垃圾红线**：
   - **Thread / 短帖填发（2026-12-23 定版）**：X 文章仍走下方说明文字流程。Thread 与短帖按下面做，浏览器只用 ego，不碰无关旧草稿。
     1. 写稿。Thread 用手写 `x_thread.md`，一帖一个判断，每帖中文计权 ≤280（`tweet_weight`，CJK 按 2）。短帖同样一帖一个判断。`x_thread_prepare.py` 只做离线计权和拆帖准备，不打开浏览器、不点发布；热点 Thread 不默认拿每日 `内容.md` 自动拆。**长文拆 Thread 五步适配（2026-12-26 固化）**：①保留已发 X 文章作主页货架不删重发；②首帖前 2~3 行直抛身份反差与硬数字结果，不拿 `1/` 占首行；③正文与配图全量剥离 `Magpie / T3 Code / Ego / Cua / Device Hub` 等私有/小众工具名，译为通用工程概念；④一帖一图 `3:4` 可独立截图收藏的模块卡（对比表/职责表/目录树/流程图/一页纸自查单）；⑤尾帖用同行 A/B/C 具象选择题+自亮底牌收口，禁问「你怎么看」。

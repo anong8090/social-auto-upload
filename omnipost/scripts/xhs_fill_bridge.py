@@ -147,6 +147,8 @@ def payload():
             "body_chars": body_chars,
             "warnings": warnings,
             "ai_declare": content_lines.should_declare_ai("personal"),
+            "xhs_original_declare": content_lines.should_declare_xhs_original("personal"),
+            "xhs_allow_copy": content_lines.should_allow_xhs_copy("personal"),
         }
     )
 
