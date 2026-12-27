@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -27,6 +28,10 @@ LEAK_TERMS = (
     "https://",
     "mp.weixin",
 )
+# 外层说明文字发布后不可二次编辑：对开头裸露私有工具、相对时间词与缺少硬数字给非阻断提醒。
+_OPENING_PRIVATE_TOOLS = ("Mac Mini", "T3 Code", "Magpie", "Device Hub", "Ego", "Cua")
+_RELATIVE_TIME_TERMS = ("今天下午", "今天上午", "今天早上", "今晚", "昨晚", "昨天晚上", "刚才")
+_OPENING_WINDOW = 45
 
 
 def check_caption_with_warnings(text: str) -> tuple[list[str], list[str]]:
@@ -45,6 +50,25 @@ def check_caption_with_warnings(text: str) -> tuple[list[str], list[str]]:
     personal_errors, personal_warnings = cc.check_personal_text_compliance(raw, strict_brand_desensitize=True)
     errors.extend(personal_errors)
     warnings.extend(personal_warnings)
+
+    opening = raw[:_OPENING_WINDOW]
+    lead_tools = [
+        t for t in _OPENING_PRIVATE_TOOLS
+        if re.search(rf"(?<![A-Za-z0-9_]){re.escape(t)}(?![A-Za-z0-9_])", opening)
+    ]
+    if lead_tools:
+        warnings.append(
+            f"开头 {_OPENING_WINDOW} 字内出现私有/小众工具名（{'、'.join(lead_tools)}）："
+            "X 文章外层说明文字发布后不可二次编辑，建议把最硬数字与核心反差顶在第一顺位"
+        )
+    rel_hits = [t for t in _RELATIVE_TIME_TERMS if t in raw]
+    if rel_hits:
+        warnings.append(
+            f"说明文字含相对时间词（{'、'.join(rel_hits)}）：发布后不可修改，建议改为稳定常青表述"
+        )
+    if not re.search(r"(?<![A-Za-z])\d+", raw):
+        warnings.append("说明文字不含具体数字，确认是否遗漏最有说服力的硬数字")
+
     return errors, warnings
 
 

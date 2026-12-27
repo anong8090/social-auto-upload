@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.x_article_caption_check import CAPTION_LIMIT, check_caption
+from scripts.x_article_caption_check import CAPTION_LIMIT, check_caption, check_caption_with_warnings
 from scripts.x_thread_prepare import tweet_weight
 
 
@@ -34,6 +34,22 @@ class TestXArticleCaptionCheck(unittest.TestCase):
     def test_brand_and_link_fail(self):
         errors = check_caption("详见河狸云公众号 https://mp.weixin.qq.com/s/demo")
         self.assertTrue(any("品牌" in err or "外链" in err for err in errors))
+
+    def test_conversion_warnings_on_private_tool_and_relative_time(self):
+        errors, warnings = check_caption_with_warnings(
+            "今天下午我用 Mac Mini + T3 Code 搭了一套底座，流程直接跑通。"
+        )
+        self.assertEqual(errors, [])
+        self.assertTrue(any("私有/小众工具名" in w for w in warnings))
+        self.assertTrue(any("相对时间词" in w for w in warnings))
+        self.assertTrue(any("不含具体数字" in w for w in warnings))
+
+    def test_clean_caption_has_no_conversion_warnings(self):
+        errors, warnings = check_caption_with_warnings(
+            "不懂代码的产品经理，7 天合 50+ 提交拿核心库合并权限：三层规则、只读审稿、真环境验货，Claude Code 也能照搬。"
+        )
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, [])
 
 
 if __name__ == "__main__":
