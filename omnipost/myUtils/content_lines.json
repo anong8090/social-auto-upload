@@ -69,6 +69,8 @@
       "group": "personal",
       "dir_marker": "",
       "ai_declare": false,
+      "xhs_original_declare": true,
+      "xhs_allow_copy": false,
       "daily_reconcile": {
         "daily_target": 1,
         "workdays_only": false,

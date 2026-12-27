@@ -211,7 +211,7 @@ def post_video_xhs(title,files,tags,account_file,category=TencentZoneTypes.LIFES
             asyncio.run(app.main(), debug=False)
 
 
-def post_note_xhs(title, files, note, tags, account_file, enableTimer=False, videos_per_day=1, daily_times=None, start_days=0, dry_run=False, ai_generated=False, is_draft=False, cdp_endpoint="", keep_window_open=False):
+def post_note_xhs(title, files, note, tags, account_file, enableTimer=False, videos_per_day=1, daily_times=None, start_days=0, dry_run=False, ai_generated=False, is_draft=False, cdp_endpoint="", keep_window_open=False, original_declare=True, allow_copy=False):
     account_file = [Path(BASE_DIR / "cookiesFile" / file) for file in account_file]
     image_paths = []
     for file in files:
@@ -246,6 +246,8 @@ def post_note_xhs(title, files, note, tags, account_file, enableTimer=False, vid
             is_draft=is_draft,
             cdp_endpoint=cdp_endpoint,
             keep_window_open=keep_window_open,
+            original_declare=original_declare,
+            allow_copy=allow_copy,
         )
         app = XiaoHongShuNote(**kwargs)
         asyncio.run(app.main(), debug=False)

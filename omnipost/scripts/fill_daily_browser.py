@@ -203,6 +203,42 @@ XHS_JS = r"""
     } else {
       R.steps.push('按内容线配置跳过 AI 声明');
     }
+    const setCustomSwitch = async (labelText, targetChecked) => {
+      const card = await waitFor(() => {
+        const el = [...document.querySelectorAll('.custom-switch-text-content')]
+          .find(n => (n.textContent || '').includes(labelText));
+        return el ? el.closest('.custom-switch-card') : null;
+      }, 5000);
+      if (!card) return '未找到「' + labelText + '」开关';
+      const inp = card.querySelector('input[type="checkbox"]');
+      if (!inp) return '「' + labelText + '」缺少状态元素';
+      if (Boolean(inp.checked) === Boolean(targetChecked)) {
+        return '「' + labelText + '」已为' + (targetChecked ? '开启' : '关闭');
+      }
+      card.scrollIntoView({block: 'center'});
+      const sw = card.querySelector('.d-switch') || inp;
+      sw.click();
+      await sleep(600);
+      if (labelText === '原创声明' && targetChecked) {
+        const btn = await waitFor(() => [...document.querySelectorAll('button')].find(b => (b.textContent || '').trim() === '声明原创'), 4000);
+        if (btn) {
+          const box = btn.parentElement && btn.parentElement.querySelector('.d-checkbox-simulator, .d-checkbox, input[type="checkbox"]');
+          if (box) { box.click(); await sleep(400); }
+          btn.click();
+          await sleep(800);
+        }
+      }
+      if (Boolean(inp.checked) !== Boolean(targetChecked)) {
+        throw new Error('「' + labelText + '」回读未生效');
+      }
+      return '已将「' + labelText + '」设为' + (targetChecked ? '开启' : '关闭');
+    };
+    if (typeof payload.xhs_original_declare === 'boolean') {
+      R.steps.push(await setCustomSwitch('原创声明', payload.xhs_original_declare));
+    }
+    if (typeof payload.xhs_allow_copy === 'boolean') {
+      R.steps.push(await setCustomSwitch('允许正文复制', payload.xhs_allow_copy));
+    }
     R.steps.push('未点击发布，请复核后自行操作');
   } catch (e) {
     R.error = String(e && e.message || e);

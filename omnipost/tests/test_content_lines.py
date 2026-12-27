@@ -263,6 +263,8 @@ def test_personal_ip_scripts_and_bridge_pass_ai_declare_from_config(monkeypatch,
     resp_false = client.get("/payload?date=2026-12-25&kind=daily")
     assert resp_false.status_code == 200, resp_false.get_data(as_text=True)
     assert resp_false.get_json()["ai_declare"] is False
+    assert resp_false.get_json()["xhs_original_declare"] is True
+    assert resp_false.get_json()["xhs_allow_copy"] is False
 
     # 2) 仅在外部浏览器上传/回读边界装替身，验证短稿与长文主流程真实透传
     calls: list[tuple[str, dict]] = []
@@ -281,6 +283,9 @@ def test_personal_ip_scripts_and_bridge_pass_ai_declare_from_config(monkeypatch,
 
     assert short.main(["--dir", str(day_dir), "--platforms", "1,12"]) == 0
     assert ("xhs", False) in [(name, kw.get("ai_generated")) for name, kw in calls]
+    assert ("xhs", True, False) in [
+        (name, kw.get("original_declare"), kw.get("allow_copy")) for name, kw in calls
+    ]
     assert ("wechat", False) in [(name, kw.get("ai_declare")) for name, kw in calls]
 
     calls.clear()
@@ -292,15 +297,22 @@ def test_personal_ip_scripts_and_bridge_pass_ai_declare_from_config(monkeypatch,
     assert longform.main() == 0
     assert [(name, kw.get("ai_declare")) for name, kw in calls] == [("wechat", False)]
 
-    # 3) 反向变异校验：切换配置 personal.ai_declare=True 时，桥接与两个主入口必须随之变为 True（证明非写死）
+    # 3) 反向变异校验：切换配置 personal.ai_declare=True 及小红书开关时，桥接与主入口必须随之变化（证明非写死）
     monkeypatch.setitem(content_lines._load()["lines"]["personal"], "ai_declare", True)
+    monkeypatch.setitem(content_lines._load()["lines"]["personal"], "xhs_original_declare", False)
+    monkeypatch.setitem(content_lines._load()["lines"]["personal"], "xhs_allow_copy", True)
     resp_true = client.get("/payload?date=2026-12-25&kind=daily")
     assert resp_true.status_code == 200
     assert resp_true.get_json()["ai_declare"] is True
+    assert resp_true.get_json()["xhs_original_declare"] is False
+    assert resp_true.get_json()["xhs_allow_copy"] is True
 
     calls.clear()
     assert short.main(["--dir", str(day_dir), "--platforms", "1,12"]) == 0
     assert ("xhs", True) in [(name, kw.get("ai_generated")) for name, kw in calls]
+    assert ("xhs", False, True) in [
+        (name, kw.get("original_declare"), kw.get("allow_copy")) for name, kw in calls
+    ]
     assert ("wechat", True) in [(name, kw.get("ai_declare")) for name, kw in calls]
 
     calls.clear()
@@ -322,6 +334,10 @@ def test_personal_ip_js_fillers_gate_ai_declaration_on_payload():
     assert "payload.ai_declare === true" in fill_py
     assert "payload.ai_declare === true" in ext_xhs.read_text(encoding="utf-8")
     assert "payload.ai_declare === true" in ext_tt.read_text(encoding="utf-8")
+    assert "payload.xhs_original_declare" in fill_py
+    assert "payload.xhs_allow_copy" in fill_py
+    assert "payload.xhs_original_declare" in ext_xhs.read_text(encoding="utf-8")
+    assert "payload.xhs_allow_copy" in ext_xhs.read_text(encoding="utf-8")
 
     node = shutil.which("node") or next(
         (p for p in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if Path(p).is_file()),

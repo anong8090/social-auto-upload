@@ -168,6 +168,28 @@ def should_declare_ai(line_id: Optional[str] = None) -> bool:
     return value
 
 
+def should_declare_xhs_original(line_id: Optional[str] = None) -> bool:
+    """返回小红书是否开启「原创声明」（仅接受布尔值，防字符串伪布尔）。"""
+    cfg = get_content_line(line_id)
+    value = cfg.get("xhs_original_declare", True)
+    if not isinstance(value, bool):
+        raise ContentLineConfigError(
+            f"内容线 {cfg['id']!r} 的 xhs_original_declare 必须是布尔值，当前为 {value!r}"
+        )
+    return value
+
+
+def should_allow_xhs_copy(line_id: Optional[str] = None) -> bool:
+    """返回小红书是否开启「允许正文复制」（仅接受布尔值，默认关闭）。"""
+    cfg = get_content_line(line_id)
+    value = cfg.get("xhs_allow_copy", False)
+    if not isinstance(value, bool):
+        raise ContentLineConfigError(
+            f"内容线 {cfg['id']!r} 的 xhs_allow_copy 必须是布尔值，当前为 {value!r}"
+        )
+    return value
+
+
 def line_group(line_id: Optional[str] = None) -> str:
     """返回内容线或产品素材标记所属业务分组（general / product / personal）。
 
