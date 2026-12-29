@@ -2,9 +2,9 @@
   <div class="publish-history" :class="{ 'is-mobile': isMobile }">
     <div class="page-header">
       <div class="header-left">
-        <h1>发布台账</h1>
+        <h1>{{ activeLine === 'personal' ? '个人 IP' : '通用宣发' }}</h1>
         <p class="subtitle">
-          统一查看每个平台已发了什么、还有哪些草稿、计划什么时候发
+          {{ activeLine === 'personal' ? '小红书 / 微信公众号 / X · 选题库、草稿排期与发布总览' : '河狸云全产品一稿五投 · 平台总览、草稿排期与已发记录' }}
           <span v-if="lastUpdated" class="last-updated">· {{ lastUpdated }} 自动刷新</span>
         </p>
       </div>
@@ -28,13 +28,7 @@
       </div>
     </div>
 
-    <!-- 顶层内容线隔离页签：通用宣发 / 个人 IP -->
-    <el-tabs v-model="activeLine" class="line-tabs" @tab-change="handleLineChange">
-      <el-tab-pane label="通用宣发" name="general" />
-      <el-tab-pane label="个人 IP" name="personal" />
-    </el-tabs>
-
-    <!-- 1. 平台总览视图（仅显示当前页签内容线） -->
+    <!-- 1. 平台总览视图（由独立菜单锁定当前内容线） -->
     <template v-if="activeTab === 'overview'">
       <el-card v-loading="loadingOverview" class="table-card overview-card">
         <template #header>
@@ -184,8 +178,8 @@
                 <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain" size="small">
                   {{ row.platform_name || platformMap[row.platform_type] || ('平台' + row.platform_type) }}
                 </el-tag>
-                <el-tag size="small" :type="getContentLineTag(row.content_line)">
-                  {{ getContentLineLabel(row.content_line) }}
+                <el-tag v-if="row.form_label" size="small" type="info" effect="plain">
+                  {{ row.form_label }}
                 </el-tag>
               </div>
               <el-tag size="small" :type="getStatusTag(row.status)">{{ getStatusLabel(row.status) }}</el-tag>
@@ -214,10 +208,10 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="内容线" width="100" align="center">
+          <el-table-column label="类型" width="90" align="center">
             <template #default="{ row }">
-              <el-tag size="small" :type="getContentLineTag(row.content_line)">
-                {{ getContentLineLabel(row.content_line) }}
+              <el-tag size="small" type="info" effect="plain">
+                {{ row.form_label || '文章' }}
               </el-tag>
             </template>
           </el-table-column>
@@ -444,8 +438,8 @@
                 <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain" size="small">
                   {{ row.platform_name || platformMap[row.platform_type] || ('平台' + row.platform_type) }}
                 </el-tag>
-                <el-tag size="small" :type="getContentLineTag(row.content_line)">
-                  {{ getContentLineLabel(row.content_line) }}
+                <el-tag v-if="row.form_label" size="small" type="info" effect="plain">
+                  {{ row.form_label }}
                 </el-tag>
               </div>
               <el-tag size="small" :type="row.status === 'scheduled' ? 'success' : 'info'">
@@ -484,10 +478,10 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="内容线" width="100" align="center">
+          <el-table-column label="类型" width="90" align="center">
             <template #default="{ row }">
-              <el-tag size="small" :type="getContentLineTag(row.content_line)">
-                {{ getContentLineLabel(row.content_line) }}
+              <el-tag size="small" type="info" effect="plain">
+                {{ row.form_label || '文章' }}
               </el-tag>
             </template>
           </el-table-column>
@@ -660,16 +654,23 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Search, Refresh, Warning, RefreshRight, Edit, List, FolderOpened, DataBoard, Collection } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { http } from '@/utils/request'
 
+const props = defineProps({
+  fixedLine: {
+    type: String,
+    default: 'personal'
+  }
+})
+
 const router = useRouter()
 const retryingId = ref(null)
 
-const activeLine = ref('general')
+const activeLine = computed(() => (props.fixedLine === 'general' ? 'general' : 'personal'))
 const activeTab = ref('overview')
 const lastUpdated = ref('')
 const refreshingAll = ref(false)
@@ -913,16 +914,19 @@ const refreshAll = async (showLoading = false) => {
   }
 }
 
-const handleLineChange = () => {
-  filterPlatform.value = null
-  draftPlatform.value = null
-  draftTopicKey.value = ''
-  currentPage.value = 1
-  if (activeLine.value !== 'personal' && activeTab.value === 'topics') {
-    activeTab.value = 'overview'
+watch(
+  () => props.fixedLine,
+  () => {
+    filterPlatform.value = null
+    draftPlatform.value = null
+    draftTopicKey.value = ''
+    currentPage.value = 1
+    if (activeLine.value !== 'personal' && activeTab.value === 'topics') {
+      activeTab.value = 'overview'
+    }
+    refreshAll(true)
   }
-  refreshAll(false)
-}
+)
 
 const handleTabChange = () => {
   if (activeTab.value === 'overview') loadOverview(false)
@@ -932,7 +936,6 @@ const handleTabChange = () => {
 }
 
 const jumpToTopicDrafts = (topicKey) => {
-  activeLine.value = 'personal'
   draftPlatform.value = null
   draftTopicKey.value = topicKey
   activeTab.value = 'drafts'
@@ -945,7 +948,6 @@ const clearDraftTopicFilter = () => {
 }
 
 const jumpToHistory = (line, platformType) => {
-  activeLine.value = line
   filterContentLine.value = line
   filterPlatform.value = platformType
   filterStatus.value = ''
@@ -955,7 +957,6 @@ const jumpToHistory = (line, platformType) => {
 }
 
 const jumpToDrafts = (line, platformType) => {
-  activeLine.value = line
   draftContentLine.value = line
   draftPlatform.value = platformType
   activeTab.value = 'drafts'

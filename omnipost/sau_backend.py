@@ -188,6 +188,14 @@ def get_publish_history():
                 except Exception:
                     item['files'] = [item['files']] if item['files'] else []
                 item['tags'] = [t for t in (item['tags'] or '').split(',') if t]
+                f_code, f_label = ledger.resolve_content_form(
+                    item.get('platform_type'),
+                    item.get('content_type'),
+                    None,
+                    item.get('title'),
+                )
+                item['form_code'] = f_code
+                item['form_label'] = f_label
 
             return jsonify({"code": 200, "data": {"list": rows, "total": total}, "msg": None}), 200
     except Exception as e:
@@ -521,6 +529,14 @@ def get_drafts():
                 item['tags'] = [t for t in (item.get('tags') or '').split(',') if t]
                 if not item.get('status'):
                     item['status'] = 'draft'
+                f_code, f_label = ledger.resolve_content_form(
+                    item.get('platform_type'),
+                    item.get('content_type'),
+                    item.get('draft_key'),
+                    item.get('title'),
+                )
+                item['form_code'] = f_code
+                item['form_label'] = f_label
         return jsonify({"code": 200, "data": rows, "msg": None}), 200
     except Exception as e:
         return jsonify({"code": 500, "msg": f"获取草稿列表失败: {e}", "data": None}), 500

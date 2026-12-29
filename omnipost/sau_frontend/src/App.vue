@@ -20,9 +20,13 @@
               <el-icon><Upload /></el-icon>
               <span>发布中心</span>
             </el-menu-item>
-            <el-menu-item index="/publish-history">
+            <el-menu-item index="/personal-ip">
+              <el-icon><Star /></el-icon>
+              <span>个人 IP</span>
+            </el-menu-item>
+            <el-menu-item index="/general-publish">
               <el-icon><Tickets /></el-icon>
-              <span>发布台账</span>
+              <span>通用宣发</span>
             </el-menu-item>
             <el-menu-item index="/account-management">
               <el-icon><User /></el-icon>
@@ -62,9 +66,13 @@
               <el-icon><Upload /></el-icon>
               <span>发布中心</span>
             </el-menu-item>
-            <el-menu-item index="/publish-history">
+            <el-menu-item index="/personal-ip">
+              <el-icon><Star /></el-icon>
+              <span>个人 IP</span>
+            </el-menu-item>
+            <el-menu-item index="/general-publish">
               <el-icon><Tickets /></el-icon>
-              <span>发布台账</span>
+              <span>通用宣发</span>
             </el-menu-item>
             <el-menu-item index="/account-management">
               <el-icon><User /></el-icon>
@@ -86,7 +94,7 @@
                 <Menu v-if="isMobile" />
                 <Fold v-else />
               </el-icon>
-              <span v-if="isMobile" class="mobile-header-title">自媒体发布台账</span>
+              <span v-if="isMobile" class="mobile-header-title">{{ mobileHeaderTitle }}</span>
             </div>
             <div class="header-right">
               <!-- 账号信息已移除 -->
@@ -105,7 +113,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import {
-  User, Upload, Tickets, Fold, Folder, Menu
+  User, Upload, Tickets, Fold, Folder, Menu, Star
 } from '@element-plus/icons-vue'
 
 const route = useRoute()
@@ -113,6 +121,15 @@ const route = useRoute()
 // 当前激活的菜单项
 const activeMenu = computed(() => {
   return route.path
+})
+
+const mobileHeaderTitle = computed(() => {
+  if (route.path === '/personal-ip') return '个人 IP'
+  if (route.path === '/general-publish') return '通用宣发'
+  if (route.path === '/publish-center') return '发布中心'
+  if (route.path === '/account-management') return '账号管理'
+  if (route.path === '/knowledge-base') return '知识库'
+  return '自媒体发布系统'
 })
 
 // 侧边栏折叠状态与手机端抽屉
