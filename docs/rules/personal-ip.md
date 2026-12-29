@@ -80,3 +80,4 @@ omnipost/.venv/bin/python omnipost/scripts/publish_ai_share_longform.py \
 - **小红书可见窗口（方案 A）**：草稿存在 `omnipost/browser_profiles/xiaohongshu` 的 IndexedDB 里，`--visible-xhs` 以独立进程 + `--remote-debugging-port=9333` 拉起可见 Chrome 并 attach，结束后仅断 CDP 不关窗。回读必须 attach 同一 profile。
 - **日常浏览器直填**：启动只读桥接 `xhs_fill_bridge.py` + 加载 `omnipost/chrome_extension_xhs/`，打开带 `lx_fill=<目录>&lx_kind=<daily|long>` 的发布页自动填表；备选 AppleScript 走 `fill_daily_browser.py`。人复核后自点暂存/发布。
 - **账号实测记录**：见 [平台排障与实测记录.md](../平台排障与实测记录.md)。
+- **发布台账收尾同步（2026-12-29 定版）**：`PERSONAL_IP_TOPICS.md` 继续管「选题/一句话判断/论点去重」；平台级草稿、排期与已发状态统一通过 `omnipost/scripts/publish_ledger.py`（`upsert-draft` / `set-plan` / `record-published`）幂等写入本地 SQLite，OmniPost「发布台账」页面自动刷新展示（X 注册为 `platform_type=16`，硬隔离不进巡检与选台池）。

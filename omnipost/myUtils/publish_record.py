@@ -21,20 +21,22 @@ from myUtils import content_lines
 STATUS_PENDING = "pending"        # 已创建，尚未开始
 STATUS_PREVIEW = "preview"        # 仅填表预览，未真正提交
 STATUS_DRAFT = "draft"            # 已存为平台草稿
-STATUS_PUBLISHING = "publishing"  # 发布中
-STATUS_PUBLISHED = "published"    # 已公开发布
-STATUS_FAILED = "failed"          # 发布失败
+STATUS_PUBLISHING = "publishing"      # 发布中
+STATUS_UNDER_REVIEW = "under_review"  # 已提交发布，平台审核中（暂未出公开链接）
+STATUS_PUBLISHED = "published"        # 已公开发布
+STATUS_FAILED = "failed"              # 发布失败
 
 ALL_STATUSES = (
     STATUS_PENDING,
     STATUS_PREVIEW,
     STATUS_DRAFT,
     STATUS_PUBLISHING,
+    STATUS_UNDER_REVIEW,
     STATUS_PUBLISHED,
     STATUS_FAILED,
 )
 
-TERMINAL_STATUSES = (STATUS_PREVIEW, STATUS_DRAFT, STATUS_PUBLISHED, STATUS_FAILED)
+TERMINAL_STATUSES = (STATUS_PREVIEW, STATUS_DRAFT, STATUS_UNDER_REVIEW, STATUS_PUBLISHED, STATUS_FAILED)
 
 # 旧数据兼容：把历史取值归一到新枚举
 _LEGACY_STATUS_MAP = {
@@ -47,6 +49,8 @@ _LEGACY_STATUS_MAP = {
     "fail": STATUS_FAILED,
     "error": STATUS_FAILED,
     "publishing": STATUS_PUBLISHING,
+    "under_review": STATUS_UNDER_REVIEW,
+    "reviewing": STATUS_UNDER_REVIEW,
     "preview": STATUS_PREVIEW,
     "draft": STATUS_DRAFT,
     "pending": STATUS_PENDING,
@@ -128,6 +132,17 @@ def ensure_publish_history_schema(db_path: Path) -> List[str]:
         if cur.rowcount:
             applied.append(f"CONTENT_LINE backfill {cur.rowcount} rows -> {target_line}")
 
+        # 统一时间字符串分隔符：将 ISO 'T' 归一为空格，防止字符串排序错乱（兼容极简旧表）
+        for time_col in ("created_at", "published_at"):
+            if time_col not in existing:
+                continue
+            cur.execute(
+                f"UPDATE publish_history SET {time_col} = REPLACE({time_col}, 'T', ' ') "
+                f"WHERE {time_col} LIKE '%T%'"
+            )
+            if cur.rowcount:
+                applied.append(f"TIME_NORM {time_col}: {cur.rowcount} rows")
+
         # 归一历史状态值
         rows = cur.execute("SELECT id, status FROM publish_history").fetchall()
         for row in rows:
@@ -135,6 +150,75 @@ def ensure_publish_history_schema(db_path: Path) -> List[str]:
             if target != row["status"]:
                 cur.execute("UPDATE publish_history SET status = ? WHERE id = ?", (target, row["id"]))
                 applied.append(f"STATUS {row['id']}: {row['status']} -> {target}")
+
+        conn.commit()
+    return applied
+
+
+_DRAFT_NEW_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("status", "TEXT DEFAULT 'draft'"),
+    ("completion_note", "TEXT"),
+    ("synced_platforms", "TEXT"),
+    ("content_line", "TEXT"),
+    ("draft_key", "TEXT"),
+    ("planned_at", "TEXT"),
+    ("external_ref", "TEXT"),
+)
+
+
+def ensure_publish_drafts_schema(db_path: Path) -> List[str]:
+    """幂等地补齐 publish_drafts 的新增列、唯一索引并归一历史内容线/时间格式。"""
+    db_path = Path(db_path)
+    if not db_path.exists():
+        return []
+
+    applied: List[str] = []
+    with _connect(db_path) as conn:
+        cur = conn.cursor()
+        table_exists = cur.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='publish_drafts'"
+        ).fetchone()
+        if not table_exists:
+            return []
+
+        existing = {row[1] for row in cur.execute("PRAGMA table_info(publish_drafts)")}
+        for column, sql_type in _DRAFT_NEW_COLUMNS:
+            if column not in existing:
+                cur.execute(f"ALTER TABLE publish_drafts ADD COLUMN {column} {sql_type}")
+                applied.append(f"ADD COLUMN {column}")
+
+        cur.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_publish_drafts_key "
+            "ON publish_drafts(draft_key) WHERE draft_key IS NOT NULL"
+        )
+        cur.execute(
+            "CREATE INDEX IF NOT EXISTS idx_publish_drafts_status_planned "
+            "ON publish_drafts(status, planned_at)"
+        )
+
+        # 归一历史内容线：NULL/空/别名（lanxu）统一回填为规范键
+        default_line = content_lines.default_line_id()
+        aliases = list(content_lines.get_content_line(default_line).get("aliases") or ())
+        placeholders = ",".join("?" for _ in aliases)
+        cur.execute(
+            "UPDATE publish_drafts SET content_line = ? "
+            "WHERE content_line IS NULL OR TRIM(content_line) = ''"
+            + (f" OR content_line IN ({placeholders})" if aliases else ""),
+            (default_line, *aliases),
+        )
+        if cur.rowcount:
+            applied.append(f"CONTENT_LINE backfill {cur.rowcount} rows -> {default_line}")
+
+        draft_cols = {row[1] for row in cur.execute("PRAGMA table_info(publish_drafts)")}
+        for time_col in ("created_at", "updated_at"):
+            if time_col not in draft_cols:
+                continue
+            cur.execute(
+                f"UPDATE publish_drafts SET {time_col} = REPLACE({time_col}, 'T', ' ') "
+                f"WHERE {time_col} LIKE '%T%'"
+            )
+            if cur.rowcount:
+                applied.append(f"TIME_NORM {time_col}: {cur.rowcount} rows")
 
         conn.commit()
     return applied

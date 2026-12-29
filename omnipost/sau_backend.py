@@ -11,7 +11,7 @@ from pathlib import Path
 from queue import Queue
 from flask_cors import CORS
 from myUtils.auth import check_cookie
-from myUtils import content_lines, preflight, publish_record
+from myUtils import content_lines, ledger, preflight, publish_record
 from myUtils.preflight import (
     BANNED_PLATFORMS,
     PLATFORM_NAMES as PREFLIGHT_PLATFORM_NAMES,
@@ -82,23 +82,7 @@ def _db_path():
     return Path(BASE_DIR / "db" / "database.db")
 
 
-PLATFORM_NAME_MAP = {
-    1: '小红书',
-    2: '视频号',
-    3: '抖音',
-    4: '快手',
-    5: '百家号',
-    6: 'B站',
-    7: '今日头条',
-    8: '搜狐',
-    9: '知乎',
-    10: '百度贴吧',
-    11: '微博',
-    12: '微信公众号',
-    13: '网易号',
-    14: '大鱼号',
-    15: '企鹅号',
-}
+PLATFORM_NAME_MAP = preflight.PLATFORM_NAMES
 
 def add_publish_history(platform_type, account_name, content_type, title, content, tags, files, status='publishing', tieba_fid=None, tieba_kw=None, episode=None, topic=None, product_id=None):
     """写入发布记录，统一委托 myUtils.publish_record（状态枚举与新增字段）。"""
@@ -168,11 +152,10 @@ def get_publish_history():
             conditions.append("status = ?")
             params.append(publish_record.normalize_status(status))
         if content_line:
-            if content_lines.normalize_line(content_line) == content_lines.default_line_id():
-                conditions.append("COALESCE(content_line, 'general') = 'general'")
-            else:
-                conditions.append("content_line = ?")
-                params.append(content_line)
+            line_cond, line_params = ledger.line_group_sql(content_line, "content_line")
+            if line_cond:
+                conditions.append(line_cond)
+                params.extend(line_params)
         if keyword:
             conditions.append("(title LIKE ? OR content LIKE ?)")
             params.extend([f"%{keyword}%", f"%{keyword}%"])
@@ -180,6 +163,7 @@ def get_publish_history():
         where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
 
         with sqlite3.connect(_db_path()) as conn:
+            publish_record.ensure_publish_history_schema(_db_path())
             conn.row_factory = sqlite3.Row
             cur = conn.cursor()
             
@@ -192,7 +176,7 @@ def get_publish_history():
                        published_url, platform_item_id, episode, topic, screenshot_dir, content_line
                 FROM publish_history
                 {where_clause}
-                ORDER BY id DESC
+                ORDER BY COALESCE(published_at, created_at) DESC, id DESC
                 LIMIT ? OFFSET ?
             """
             cur.execute(query_sql, params + [page_size, offset])
@@ -244,7 +228,10 @@ def retry_publish():
             platform_type = record.get('platform_type')
             account_name = record.get('account_name')
 
-            # 封禁平台禁止重试（小红书）
+            if not platform_type or int(platform_type) == 16 or int(platform_type) not in range(1, 16):
+                return jsonify({"code": 400, "msg": f"平台 {PLATFORM_NAME_MAP.get(int(platform_type or 0), platform_type)} 不支持后端自动重试", "data": None}), 400
+
+            # 封禁平台禁止重试
             try:
                 assert_platform_allowed(int(platform_type))
             except PlatformBlockedError as exc:
@@ -350,31 +337,8 @@ def retry_publish():
         print(f"重试发布失败: {e}")
         return jsonify({"code": 500, "msg": f"重试失败: {e}", "data": None}), 500
 
-def _ensure_publish_drafts_columns(conn):
-    try:
-        cur = conn.cursor()
-        cur.execute("PRAGMA table_info(publish_drafts)")
-        existing_cols = [c[1] for c in cur.fetchall()]
-        if 'status' not in existing_cols:
-            cur.execute("ALTER TABLE publish_drafts ADD COLUMN status TEXT DEFAULT 'draft'")
-        if 'completion_note' not in existing_cols:
-            cur.execute("ALTER TABLE publish_drafts ADD COLUMN completion_note TEXT")
-        if 'synced_platforms' not in existing_cols:
-            cur.execute("ALTER TABLE publish_drafts ADD COLUMN synced_platforms TEXT")
-        if 'content_line' not in existing_cols:
-            cur.execute("ALTER TABLE publish_drafts ADD COLUMN content_line TEXT")
-        # 历史草稿的 NULL/空/别名（lanxu）统一回填为规范键（幂等）
-        default_line = content_lines.default_line_id()
-        aliases = list(content_lines.get_content_line(default_line).get("aliases") or ())
-        cur.execute(
-            "UPDATE publish_drafts SET content_line = ? "
-            "WHERE content_line IS NULL OR TRIM(content_line) = ''"
-            + (f" OR content_line IN ({','.join('?' for _ in aliases)})" if aliases else ""),
-            (default_line, *aliases),
-        )
-        conn.commit()
-    except Exception as e:
-        print(f"检查 publish_drafts 列结构时出错: {e}")
+def _ensure_publish_drafts_columns(conn=None):
+    publish_record.ensure_publish_drafts_schema(_db_path())
 
 @app.route('/saveDraft', methods=['POST'])
 def save_draft():
@@ -455,27 +419,81 @@ def update_draft_status():
     except Exception as e:
         return jsonify({"code": 500, "msg": f"更新草稿状态失败: {e}", "data": None}), 500
 
+@app.route('/getLedgerOverview', methods=['GET'])
+def get_ledger_overview_api():
+    """发布台账总览：按通用宣发 / 个人 IP 分组聚合各平台已发、审核中、草稿数与下次排期。"""
+    try:
+        data = ledger.get_ledger_overview(_db_path())
+        return jsonify({"code": 200, "data": data, "msg": None}), 200
+    except Exception as e:
+        return jsonify({"code": 500, "msg": f"获取发布台账总览失败: {e}", "data": None}), 500
+
+
+@app.route('/updateDraftPlan', methods=['POST'])
+def update_draft_plan():
+    """更新草稿的计划发布时间、备注与排期状态（draft | scheduled）。"""
+    try:
+        data = request.get_json() or {}
+        draft_id = data.get('id')
+        draft_key = data.get('draft_key')
+        if draft_id is None and not draft_key:
+            return jsonify({"code": 400, "msg": "缺少草稿 id 或 draft_key", "data": None}), 400
+        planned_arg = ... if 'planned_at' not in data else data.get('planned_at')
+        ref_arg = ... if 'external_ref' not in data else data.get('external_ref')
+        status_arg = data.get('status')
+        updated = ledger.set_draft_plan(
+            _db_path(),
+            draft_id=int(draft_id) if draft_id is not None else None,
+            draft_key=str(draft_key) if draft_key else None,
+            planned_at=planned_arg,
+            external_ref=ref_arg,
+            status=status_arg if status_arg else None,
+        )
+        return jsonify({"code": 200, "msg": "排期已更新", "data": updated}), 200
+    except ValueError as e:
+        return jsonify({"code": 400, "msg": str(e), "data": None}), 400
+    except LookupError as e:
+        return jsonify({"code": 404, "msg": str(e), "data": None}), 404
+    except Exception as e:
+        return jsonify({"code": 500, "msg": f"更新排期失败: {e}", "data": None}), 500
+
+
 @app.route('/getDrafts', methods=['GET'])
 def get_drafts():
     try:
-        filter_status = request.args.get('status')
-        filter_line = request.args.get('contentLine', '').strip()
+        filter_status = (request.args.get('status') or '').strip()
+        filter_line = (request.args.get('contentLine') or '').strip()
+        filter_platform = (request.args.get('platform') or '').strip()
+        publish_record.ensure_publish_drafts_schema(_db_path())
         with sqlite3.connect(_db_path()) as conn:
-            _ensure_publish_drafts_columns(conn)
             conn.row_factory = sqlite3.Row
             cur = conn.cursor()
             conditions, params = [], []
-            if filter_status:
+            if filter_status == 'all':
+                pass
+            elif filter_status:
                 conditions.append("status = ?")
                 params.append(filter_status)
+            else:
+                conditions.append("COALESCE(status, 'draft') IN ('draft', 'scheduled')")
             if filter_line:
-                if content_lines.normalize_line(filter_line) == content_lines.default_line_id():
-                    conditions.append("COALESCE(content_line, 'general') = 'general'")
-                else:
-                    conditions.append("content_line = ?")
-                    params.append(filter_line)
+                line_cond, line_params = ledger.line_group_sql(filter_line, "content_line")
+                if line_cond:
+                    conditions.append(line_cond)
+                    params.extend(line_params)
+            if filter_platform:
+                conditions.append("platform_type = ?")
+                params.append(int(filter_platform))
             where_sql = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-            cur.execute(f"SELECT * FROM publish_drafts {where_sql} ORDER BY updated_at DESC, id DESC", params)
+            cur.execute(
+                f"""SELECT * FROM publish_drafts {where_sql}
+                    ORDER BY
+                      CASE WHEN planned_at IS NULL OR TRIM(planned_at) = '' THEN 0 ELSE 1 END ASC,
+                      planned_at ASC,
+                      updated_at DESC,
+                      id DESC""",
+                params,
+            )
             rows = [dict(r) for r in cur.fetchall()]
             for item in rows:
                 try:
@@ -521,7 +539,11 @@ def delete_draft():
 
 @app.route('/confirmDrafts', methods=['POST'])
 def confirm_drafts():
-    """将选中的草稿从 publish_drafts 移除，并作为已发布完结（status='published'）写入 publish_history"""
+    """将选中的个人 IP 草稿标记为已发布/审核中（保留草稿行归档，不硬删）。
+
+    - 严禁静默把非法/缺失 platform_type 改成 1；
+    - 通用宣发草稿拒绝在前端裸写库绕过飞书台账，提示统一走 `publish_episode.py --record-published`。
+    """
     try:
         data = request.get_json() or {}
         draft_ids = data.get('ids')
@@ -536,90 +558,65 @@ def confirm_drafts():
         if not target_ids:
             return jsonify({"code": 400, "msg": "未选择任何草稿", "data": None}), 400
 
-        placeholders = ','.join(['?'] * len(target_ids))
+        published_url = (data.get('published_url') or '').strip()
+        target_status = (data.get('status') or 'published').strip().lower()
+        published_at = (data.get('published_at') or '').strip() or None
+        if target_status not in (publish_record.STATUS_PUBLISHED, publish_record.STATUS_UNDER_REVIEW):
+            return jsonify({"code": 400, "msg": "状态仅允许 published 或 under_review", "data": None}), 400
+
+        publish_record.ensure_publish_drafts_schema(_db_path())
+        publish_record.ensure_publish_history_schema(_db_path())
+
         with sqlite3.connect(_db_path()) as conn:
             conn.row_factory = sqlite3.Row
-            cur = conn.cursor()
+            placeholders = ','.join(['?'] * len(target_ids))
+            draft_rows = [
+                dict(r)
+                for r in conn.execute(
+                    f"SELECT * FROM publish_drafts WHERE id IN ({placeholders}) ORDER BY id ASC",
+                    target_ids,
+                ).fetchall()
+            ]
+        if not draft_rows:
+            return jsonify({"code": 404, "msg": "未找到对应的草稿记录", "data": None}), 404
 
-            cur.execute(f"SELECT * FROM publish_drafts WHERE id IN ({placeholders}) ORDER BY id ASC", target_ids)
-            draft_rows = [dict(r) for r in cur.fetchall()]
-            if not draft_rows:
-                return jsonify({"code": 404, "msg": "未找到对应的草稿记录", "data": None}), 404
+        for d in draft_rows:
+            raw_pt = d.get('platform_type')
+            if raw_pt is None or int(raw_pt) <= 0 or int(raw_pt) not in PLATFORM_NAME_MAP:
+                return jsonify({"code": 400, "msg": f"草稿 #{d.get('id')} 平台码非法：{raw_pt!r}", "data": None}), 400
+            line_grp = content_lines.line_group(d.get('content_line') or 'general')
+            if line_grp != 'personal':
+                return jsonify({
+                    "code": 400,
+                    "msg": f"通用宣发草稿 #{d.get('id')} 请使用 publish_episode.py --record-published 完结，避免绕过飞书台账",
+                    "data": None,
+                }), 400
 
-            # 预加载各平台默认账号名称映射
-            cur.execute("SELECT id, type, userName, filePath FROM user_info")
-            user_rows = [dict(u) for u in cur.fetchall()]
-            type_to_username = {}
-            id_to_username = {}
-            file_to_username = {}
-            for u in user_rows:
-                id_to_username[u['id']] = u['userName']
-                file_to_username[u['filePath']] = u['userName']
-                if u['type'] not in type_to_username:
-                    type_to_username[u['type']] = u['userName']
-
-            inserted_ids = []
-            for d in draft_rows:
-                p_type = int(d.get('platform_type') or 1)
-                if p_type in BANNED_PLATFORMS:
-                    print(f"⛔ 跳过封禁平台草稿 #{d.get('id')}: {BANNED_PLATFORMS[p_type]}", flush=True)
-                    continue
-                p_name = d.get('platform_name') or PLATFORM_NAME_MAP.get(p_type, f'平台{p_type}')
-                c_type = d.get('content_type') or 'article'
-                title = d.get('title') or ''
-                content = d.get('body') or ''
-                tags_str = d.get('tags') or ''
-
-                # 归一化 files 为文件名字符串数组
-                norm_files = []
-                raw_files_json = d.get('files_json')
-                if raw_files_json:
-                    try:
-                        parsed = json.loads(raw_files_json)
-                        if isinstance(parsed, list):
-                            for f in parsed:
-                                if isinstance(f, dict):
-                                    fname = f.get('filename') or f.get('path') or f.get('name') or ''
-                                    if fname:
-                                        norm_files.append(fname)
-                                elif isinstance(f, str) and f:
-                                    norm_files.append(f)
-                    except Exception:
-                        pass
-                files_str = json.dumps(norm_files, ensure_ascii=False)
-
-                # 解析账号名称
-                acc_name = type_to_username.get(p_type, '默认账号')
-                raw_acc = d.get('account_ids_json')
-                if raw_acc:
-                    try:
-                        acc_list = json.loads(raw_acc)
-                        if isinstance(acc_list, list) and acc_list:
-                            first_acc = acc_list[0]
-                            if isinstance(first_acc, int) and first_acc in id_to_username:
-                                acc_name = id_to_username[first_acc]
-                            elif isinstance(first_acc, str) and first_acc in file_to_username:
-                                acc_name = file_to_username[first_acc]
-                            elif isinstance(first_acc, str) and not first_acc.endswith('.json'):
-                                acc_name = first_acc
-                    except Exception:
-                        pass
-
-                cur.execute('''
-                    INSERT INTO publish_history
-                    (platform_type, platform_name, account_name, content_type, title, content, tags, files, status, content_line, created_at, published_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, COALESCE(?, datetime('now', 'localtime')), datetime('now', 'localtime'))
-                ''', (p_type, p_name, acc_name, c_type, title, content, tags_str, files_str, content_lines.normalize_line(d.get('content_line')), d.get('updated_at') or d.get('created_at')))
-                inserted_ids.append(cur.lastrowid)
-
-            cur.execute(f"DELETE FROM publish_drafts WHERE id IN ({placeholders})", target_ids)
-            conn.commit()
+        results = []
+        for d in draft_rows:
+            res = ledger.record_personal_published(
+                _db_path(),
+                platform_type=int(d['platform_type']),
+                title=d.get('title') or '',
+                published_url=published_url if len(draft_rows) == 1 else '',
+                published_at=published_at,
+                status=target_status,
+                draft_key=d.get('draft_key'),
+                external_ref=d.get('external_ref'),
+                content=d.get('body') or '',
+                content_type=d.get('content_type') or 'article',
+                files=d.get('files_json') or '[]',
+                tags=d.get('tags') or '',
+            )
+            results.append(res)
 
         return jsonify({
             "code": 200,
-            "msg": f"已确认完结 {len(inserted_ids)} 篇草稿并转入发布记录",
-            "data": {"confirmed_count": len(inserted_ids), "history_ids": inserted_ids}
+            "msg": f"已确认完结 {len(results)} 篇个人 IP 草稿并更新发布台账",
+            "data": {"confirmed_count": len(results), "history_ids": [r["id"] for r in results]},
         }), 200
+    except ValueError as e:
+        return jsonify({"code": 400, "msg": str(e), "data": None}), 400
     except Exception as e:
         return jsonify({"code": 500, "msg": f"确认完结草稿失败: {e}", "data": None}), 500
 

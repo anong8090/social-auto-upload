@@ -245,36 +245,46 @@ def sync_published_draft(
     note: str = "",
     content_line: str = "general",
 ) -> None:
-    """把成功发布（或已存草稿）的一条记录同步到 publish_drafts，供 OmniPost 前端核对。
+    """将通用线草稿状态同步到 publish_drafts（按 draft_key 幂等）。
 
-    按「期数备注 + 平台 + 标题」幂等；已有记录只更新状态、链接与文件，
-    不重复插入。该表是前端发布记录视图，publish_history 才是审计主表。
+    完结态（status='published'）只更新已有草稿为 published，不再向草稿表新插已发镜像行。
     """
+    from myUtils import ledger
+
     account = str(account_name or "默认账号")
-    default_note = f"第{episode}期 {platform_name} 已真实发布：{url}"
+    tieba_kw = ""
+    if ptype == 10 and "·" in (platform_name or ""):
+        tieba_kw = platform_name.split("·", 1)[1].strip()
+    draft_key = ledger.make_general_draft_key(episode, ptype, tieba_kw)
+    default_note = (
+        f"第{episode}期 {platform_name} 已真实发布：{url}"
+        if url
+        else f"第{episode}期 {platform_name} 已提交审核"
+    )
     completion_note = note or default_note
     line_value = content_lines.normalize_line(content_line)
+
+    publish_record.ensure_publish_drafts_schema(DB_PATH)
     with sqlite3.connect(DB_PATH) as conn:
         cur = conn.cursor()
-        cols = {r[1] for r in cur.execute("PRAGMA table_info(publish_drafts)")}
-        if "content_line" not in cols:
-            cur.execute("ALTER TABLE publish_drafts ADD COLUMN content_line TEXT")
-        cur.execute(
+        row = cur.execute(
             """SELECT id FROM publish_drafts
-               WHERE platform_type = ? AND title = ? AND completion_note LIKE ?
+               WHERE draft_key = ?
+                  OR (platform_type = ? AND title = ? AND COALESCE(completion_note, '') LIKE ?)
                ORDER BY id DESC LIMIT 1""",
-            (ptype, platform_title, f"第{episode}期 {platform_name}%"),
-        )
-        row = cur.fetchone()
+            (draft_key, ptype, platform_title, f"第{episode}期 {platform_name}%"),
+        ).fetchone()
         if row:
             cur.execute(
                 """UPDATE publish_drafts
-                   SET platform_name = ?, body = ?, status = ?,
+                   SET draft_key = COALESCE(draft_key, ?),
+                       platform_name = ?, body = ?, status = ?,
                        ai_generated = 1, dry_run = 0, completion_note = ?,
                        synced_platforms = ?, content_line = ?,
                        updated_at = datetime('now', 'localtime')
                    WHERE id = ?""",
                 (
+                    draft_key,
                     platform_name,
                     body,
                     status,
@@ -284,15 +294,17 @@ def sync_published_draft(
                     row[0],
                 ),
             )
-        else:
+            conn.commit()
+        elif status != "published":
             cur.execute(
                 """INSERT INTO publish_drafts
-                   (title, platform_type, platform_name, content_type, body, tags,
+                   (draft_key, title, platform_type, platform_name, content_type, body, tags,
                     files_json, account_ids_json, ai_generated, dry_run,
                     status, completion_note, synced_platforms, content_line, created_at, updated_at)
-                   VALUES (?, ?, ?, 'article', ?, '', ?, ?, 1, 0,
+                   VALUES (?, ?, ?, ?, 'article', ?, '', ?, ?, 1, 0,
                            ?, ?, ?, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))""",
                 (
+                    draft_key,
                     platform_title,
                     ptype,
                     platform_name,
@@ -305,7 +317,7 @@ def sync_published_draft(
                     line_value,
                 ),
             )
-        conn.commit()
+            conn.commit()
 
 
 # ---------------------------------------------------------------- 待发内容包
@@ -662,6 +674,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--ledger-date", default="", help="配合 --record-published：飞书台账日期 YYYY-MM-DD（默认取该期立项日）")
     parser.add_argument("--ledger-note", default="", help="配合 --record-published：飞书台账 J 列状态备注（禁含链接）")
     parser.add_argument("--no-ledger", action="store_true", help="配合 --record-published：仅完结本地数据库，不写飞书台账")
+    parser.add_argument("--under-review", action="store_true", help="配合 --record-published：已提交平台审核但暂未出公开链接时记为 under_review")
     args = parser.parse_args(argv)
 
     if args.verify_cookie and args.browser_backend == "ego":
@@ -1030,6 +1043,26 @@ def main(argv: Optional[List[str]] = None) -> int:
             publish_record.finish_record(
                 DB_PATH, history_id, publish_record.STATUS_DRAFT, error_msg=note,
             )
+            try:
+                from myUtils import ledger
+
+                ledger.upsert_draft(
+                    DB_PATH,
+                    draft_key=ledger.make_general_draft_key(args.episode, ptype, tieba_kw),
+                    platform_type=ptype,
+                    platform_name=pname,
+                    title=platform_title,
+                    content_line=args.content_line,
+                    content_type="article",
+                    body=audit_body,
+                    files=assets["gallery"],
+                    status="draft",
+                    external_ref=str(package_dir),
+                    completion_note=f"第{args.episode}期 {pname} 待发内容包已生成",
+                    account_name=str(check.get("account") or "默认账号"),
+                )
+            except Exception as exc:  # noqa: BLE001
+                print(f"  ⚠️ 同步待发包至发布台账草稿表失败: {exc}", flush=True)
             results.append({
                 "platform": pname, "type": ptype, "status": "manual_package",
                 "package": str(package_dir),

@@ -22,7 +22,7 @@
             </el-menu-item>
             <el-menu-item index="/publish-history">
               <el-icon><Tickets /></el-icon>
-              <span>发布历史</span>
+              <span>发布台账</span>
             </el-menu-item>
             <el-menu-item index="/account-management">
               <el-icon><User /></el-icon>
