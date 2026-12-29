@@ -2,10 +2,10 @@
 
 本项目是一个**自媒体发布平台**，不绑定单一品牌或主体：账号管理、内容生产规范、多平台发布与台账回填这些通用能力都在这里；**只有两条内容线：通用宣发内容（瑞信河狸云全产品，含官网全部模块与本机在研功能）与个人 IP 内容**；蓝枢、意枢、知枢只是河狸云的产品与素材归属标记，不是内容线。内容可以是河狸云的，也可以是其它品牌、客户或主题，各自按自己的选题、母本和配图规范生产，共用同一套分发引擎。
 
-技术上集成了开源自媒体分发引擎 **OmniPost** 与面向 AI Agent（如 Antigravity、Cursor、Windsurf、Claude Code 等）的自动化流水线规范（[AGENTS.md](AGENTS.md)）。当前文档主要覆盖通用宣发主线的「一稿五投」流程：**1 个选题生成双版本文案 + 3 张 `16:9` 专版横图，并从可用平台池中随机抽取 4 个平台 + 随机 1 个贴吧（每天共 5 篇封顶）生成待发包，由 `ego-browser` 存草稿或发布、回填飞书台账**；个人 IP 内容线（小红书、微信公众号、X）的口径与发布规则见 [docs/rules/personal-ip.md](docs/rules/personal-ip.md)。
+技术上集成了开源自媒体分发引擎 **OmniPost** 与面向 AI Agent（如 Antigravity、Cursor、Windsurf、Claude Code 等）的自动化流水线规范（[AGENTS.md](AGENTS.md)）。当前文档主要覆盖通用宣发主线的「一稿五投」流程：**1 个选题生成双版本文案 + 3 张 `16:9` 专版横图，并从可用平台池中随机抽取 4 个平台 + 随机 1 个贴吧（每天共 5 篇封顶）生成待发包，由 `ego-browser` 填完直接发布、回填飞书台账**；个人 IP 内容线（小红书、微信公众号、X）的口径与发布规则见 [docs/rules/personal-ip.md](docs/rules/personal-ip.md)。
 
 > **现行口径（与 AGENTS.md 一致，2026-12 更新）**
-> - **默认存草稿 + Ego 浏览器执行**：`publish_episode.py` 默认 `--browser-backend ego` 离线生成待发内容包（自动剥离 `[[插图N]]` 并附锚点提示），由 `ego-browser` 填入各平台后台并回读草稿箱（知乎/微博/贴吧无平台云端草稿属直接发布例外，今日头条默认代填不自动发布）；仅当次指令明确要求「直接发布」时才加 `--publish`。发布前必跑 `--check-only` 与 [REVIEW.md](REVIEW.md) 闸门。
+> - **Ego 浏览器直接发布 + 回读核验**：`publish_episode.py` 默认 `--browser-backend ego` 离线生成待发内容包（自动剥离 `[[插图N]]` 并附锚点提示），由 `ego-browser` 填入各平台后台并直接点「发布 / 发表」（今日头条为「预览并发布」），再回内容管理页/公开页按标题回读核验「已发布 / 审核中」；`publish_episode.py` 的 `--publish` 只约束其 legacy 自动上传路径，日常 ego 填发一律直接公开。发布前必跑 `--check-only` 与 [REVIEW.md](REVIEW.md) 闸门。
 > - **随机 4 平台 + 随机 1 贴吧 = 5 篇封顶**：每期从有效账号池（百家号、今日头条、搜狐号、知乎、微博、网易号、大鱼号、企鹅号）随机抽 4 个平台，再从 `tieba_candidate_bars` 随机抽 1 个贴吧，每天共 5 篇封顶。
 > - **小红书与微信公众号仅走个人 IP 线**：不进通用随机池、不占通用线飞书台账槽；个人 IP 线走 `publish_ai_share.py` / `publish_ai_share_longform.py` / `x_thread_prepare.py`。
 > - **统一发布与回填入口**：日常出包与发后一键落库/台账回填（`--record-published`）统一走 `omnipost/scripts/publish_episode.py`；历史根目录一次性脚本已全部清零。
@@ -64,14 +64,14 @@ market_for_team/
 请直接复制以下内容发送给您的 AI Agent：
 
 ```markdown
-请首先读取当前项目根目录下的 `AGENTS.md` 与 `REVIEW.md`。本项目是自媒体发布平台，内容线只有通用宣发与个人 IP 两条；本次按通用宣发「一稿五投」流程执行。现行默认模式为「存草稿」，未明确要求直接发布时不得点击发布。
+请首先读取当前项目根目录下的 `AGENTS.md` 与 `REVIEW.md`。本项目是自媒体发布平台，内容线只有通用宣发与个人 IP 两条；本次按通用宣发「一稿五投」流程执行。现行模式为：通用内容经 `ego-browser` 填完直接点「发布 / 发表」（今日头条为「预览并发布」）并回读核验。
 
 我的目标是针对我给出的选题，采用「全自动一步到位」模式：
 1. 严格按照 AGENTS.md 与 docs/rules/general-publish.md 规范撰写双版本正文（动态短图文 300~500字 + 长文平台通用精炼文 800~1100字），并为各平台定制专属合规标题与标签（注意各平台标题字数红线，杜绝任何违规词，勾选对应 AI 声明）；
 2. 生成 3 张 `16:9`（1920×1080）专版横图（01 头图封面 + 02/03 内文图），必须使用品牌标准资产目录下的正版河狸云 Logo 与真实产品截图，严禁 AI 假 Logo 与文字乱码框；
-3. 先跑 `omnipost/.venv/bin/python omnipost/scripts/publish_episode.py --episode <期数> --check-only` 过离线合规闸门，再生成「随机 4 个平台 + 随机 1 个贴吧」待发包（小红书与公众号不进通用随机池），使用 `ego-browser` 按锚点逐段插图填稿并回读草稿箱/公开页；
+3. 先跑 `omnipost/.venv/bin/python omnipost/scripts/publish_episode.py --episode <期数> --check-only` 过离线合规闸门，再生成「随机 4 个平台 + 随机 1 个贴吧」待发包（小红书与公众号不进通用随机池），使用 `ego-browser` 按锚点逐段插图填稿并直接点发布，回内容管理页/公开页按标题回读核验；
 4. 已公开平台通过 `publish_episode.py --episode <期数> --record-published --platforms <type> --url "<公开链接>"` 一键写入本地 OmniPost 数据库（`publish_history`）并回填飞书每日动作台账（含双端回读校验）；
-5. 最终输出本期 5 个平台名单、公开链接或草稿回读状态、核验截图路径与台账回填结果。
+5. 最终输出本期 5 个平台名单、公开链接或审核中状态、核验截图路径与台账回填结果。
 
 请先执行 `omnipost/.venv/bin/python omnipost/scripts/run_daily_preflight.py --dry-run` 检查当前账号池与台账状态并向我汇报，确认无误后我将提供接下来的核心选题。
 ```
@@ -80,6 +80,6 @@ market_for_team/
 
 ## 三、 日常发布与运营节奏
 
-1. **每天 5 篇封顶（4+1）**：Agent 全自动完成双母本、3 张 `16:9` 配图、离线合规预检、随机 4 平台 + 随机 1 贴吧出包与 `ego-browser` 填发/回填；人只需对存草稿平台过目点发布。
+1. **每天 5 篇封顶（4+1）**：Agent 全自动完成双母本、3 张 `16:9` 配图、离线合规预检、随机 4 平台 + 随机 1 贴吧出包与 `ego-browser` 填发/回填；ego 填完直接发布并回读核验。
 2. **核对入口**：本地面板 `http://localhost:5173/#/publish-history` 查看当期 5 个平台的发布记录与链接；飞书「GEO 每日动作台账」核对链接回填与完成数。发布失败的平台按汇报如实处理，不虚报。
 3. **关闭服务**：不再使用时，双击运行 **`stop.command`** 即可安全退出所有后台进程。
