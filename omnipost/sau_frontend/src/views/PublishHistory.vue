@@ -25,111 +25,26 @@
       </div>
     </div>
 
-    <!-- 1. 平台总览视图 -->
+    <!-- 顶层内容线隔离页签：通用宣发 / 个人 IP -->
+    <el-tabs v-model="activeLine" class="line-tabs" @tab-change="handleLineChange">
+      <el-tab-pane label="通用宣发" name="general" />
+      <el-tab-pane label="个人 IP" name="personal" />
+    </el-tabs>
+
+    <!-- 1. 平台总览视图（仅显示当前页签内容线） -->
     <template v-if="activeTab === 'overview'">
       <el-card v-loading="loadingOverview" class="table-card overview-card">
         <template #header>
           <div class="section-header">
-            <span class="section-title">通用宣发（河狸云全产品）</span>
-            <el-tag v-if="!isMobile" type="info" size="small">飞书台账为对账备份，完结走 publish_episode.py --record-published</el-tag>
+            <span class="section-title">
+              {{ activeLine === 'personal' ? '个人 IP（小红书 / 公众号 / X）' : '通用宣发（河狸云全产品）' }}
+            </span>
+            <el-tag v-if="!isMobile && activeLine === 'general'" type="info" size="small">飞书台账为对账备份，完结走 publish_episode.py --record-published</el-tag>
+            <el-tag v-else-if="!isMobile" type="success" size="small">选题去重看 PERSONAL_IP_TOPICS.md；平台草稿与排期以本页为准</el-tag>
           </div>
         </template>
         <div v-if="isMobile" class="mobile-card-list">
-          <div v-for="row in overview.general" :key="row.platform_type" class="m-card">
-            <div class="m-card-top">
-              <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain">{{ row.platform_name }}</el-tag>
-              <div class="m-stats">
-                <span>已发 <strong>{{ row.published_count }}</strong></span>
-                <span v-if="row.under_review_count" class="num-review">审 {{ row.under_review_count }}</span>
-                <span>草稿 <strong>{{ row.draft_count }}</strong></span>
-              </div>
-            </div>
-            <div v-if="row.latest_published" class="m-card-body">
-              <div class="m-label">最近发布</div>
-              <a v-if="row.latest_published.published_url" :href="row.latest_published.published_url" target="_blank" class="m-title">{{ row.latest_published.title || '（无标题）' }}</a>
-              <div v-else class="m-title-plain">{{ row.latest_published.title || '（无标题）' }}</div>
-              <div class="meta-time">{{ row.latest_published.published_at }}</div>
-            </div>
-            <div v-if="row.next_plan" class="m-card-body">
-              <div class="m-label">下一篇计划</div>
-              <div :class="['plan-time', { 'is-overdue': row.next_plan.overdue }]">
-                {{ row.next_plan.planned_at }}
-                <el-tag v-if="row.next_plan.overdue" size="small" type="danger" style="margin-left: 4px">已过期</el-tag>
-              </div>
-              <div class="meta-sub">{{ row.next_plan.title }}</div>
-            </div>
-            <div class="m-card-actions">
-              <el-button size="small" plain type="primary" @click="jumpToHistory('general', row.platform_type)">看已发</el-button>
-              <el-button size="small" plain @click="jumpToDrafts('general', row.platform_type)">看草稿</el-button>
-            </div>
-          </div>
-        </div>
-        <el-table v-else :data="overview.general" stripe style="width: 100%" empty-text="暂无通用宣发平台数据">
-          <el-table-column label="平台" width="120">
-            <template #default="{ row }">
-              <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain">{{ row.platform_name }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="已发 / 审核中" width="130" align="center">
-            <template #default="{ row }">
-              <strong class="num-primary">{{ row.published_count }}</strong>
-              <span v-if="row.under_review_count" class="num-review"> / {{ row.under_review_count }} 审</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="最近一篇" min-width="260" show-overflow-tooltip>
-            <template #default="{ row }">
-              <template v-if="row.latest_published">
-                <el-tag v-if="row.latest_published.status === 'under_review'" size="small" type="warning" style="margin-right: 6px">审核中</el-tag>
-                <a
-                  v-if="row.latest_published.published_url"
-                  :href="row.latest_published.published_url"
-                  target="_blank"
-                  class="title-text"
-                >{{ row.latest_published.title || '（无标题）' }}</a>
-                <span v-else>{{ row.latest_published.title || '（无标题）' }}</span>
-                <div class="meta-time">{{ row.latest_published.published_at }}</div>
-              </template>
-              <span v-else class="text-muted">暂无发布记录</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="当前草稿" width="110" align="center">
-            <template #default="{ row }">
-              <el-button v-if="row.draft_count" link type="primary" @click="jumpToDrafts('general', row.platform_type)">
-                {{ row.draft_count }} 篇
-              </el-button>
-              <span v-else class="text-muted">0</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="下一篇计划" min-width="220" show-overflow-tooltip>
-            <template #default="{ row }">
-              <template v-if="row.next_plan">
-                <span :class="['plan-time', { 'is-overdue': row.next_plan.overdue }]">
-                  {{ row.next_plan.planned_at }}
-                  <el-tag v-if="row.next_plan.overdue" size="small" type="danger" style="margin-left: 4px">已过期</el-tag>
-                </span>
-                <div class="meta-sub">{{ row.next_plan.title }}</div>
-              </template>
-              <span v-else class="text-muted">未排期</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="140" align="center">
-            <template #default="{ row }">
-              <el-button link type="primary" size="small" @click="jumpToHistory('general', row.platform_type)">看已发</el-button>
-              <el-button link type="primary" size="small" @click="jumpToDrafts('general', row.platform_type)">看草稿</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-card>
-
-      <el-card v-loading="loadingOverview" class="table-card overview-card" style="margin-top: 16px">
-        <template #header>
-          <div class="section-header">
-            <span class="section-title">个人 IP（小红书 / 公众号 / X）</span>
-            <el-tag v-if="!isMobile" type="success" size="small">选题去重看 PERSONAL_IP_TOPICS.md；平台草稿与排期以本页为准</el-tag>
-          </div>
-        </template>
-        <div v-if="isMobile" class="mobile-card-list">
-          <div v-for="row in overview.personal" :key="row.platform_type" class="m-card">
+          <div v-for="row in overviewRows" :key="row.platform_type" class="m-card">
             <div class="m-card-top">
               <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain">{{ row.platform_name }}</el-tag>
               <div class="m-stats">
@@ -154,12 +69,12 @@
               <div class="meta-sub">{{ row.next_plan.title }}</div>
             </div>
             <div class="m-card-actions">
-              <el-button size="small" plain type="primary" @click="jumpToHistory('personal', row.platform_type)">看已发</el-button>
-              <el-button size="small" plain @click="jumpToDrafts('personal', row.platform_type)">看草稿</el-button>
+              <el-button size="small" plain type="primary" @click="jumpToHistory(activeLine, row.platform_type)">看已发</el-button>
+              <el-button size="small" plain @click="jumpToDrafts(activeLine, row.platform_type)">看草稿</el-button>
             </div>
           </div>
         </div>
-        <el-table v-else :data="overview.personal" stripe style="width: 100%" empty-text="暂无个人 IP 平台数据">
+        <el-table v-else :data="overviewRows" stripe style="width: 100%" empty-text="暂无平台数据">
           <el-table-column label="平台" width="120">
             <template #default="{ row }">
               <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain">{{ row.platform_name }}</el-tag>
@@ -189,7 +104,7 @@
           </el-table-column>
           <el-table-column label="当前草稿" width="110" align="center">
             <template #default="{ row }">
-              <el-button v-if="row.draft_count" link type="primary" @click="jumpToDrafts('personal', row.platform_type)">
+              <el-button v-if="row.draft_count" link type="primary" @click="jumpToDrafts(activeLine, row.platform_type)">
                 {{ row.draft_count }} 篇
               </el-button>
               <span v-else class="text-muted">0</span>
@@ -210,8 +125,8 @@
           </el-table-column>
           <el-table-column label="操作" width="140" align="center">
             <template #default="{ row }">
-              <el-button link type="primary" size="small" @click="jumpToHistory('personal', row.platform_type)">看已发</el-button>
-              <el-button link type="primary" size="small" @click="jumpToDrafts('personal', row.platform_type)">看草稿</el-button>
+              <el-button link type="primary" size="small" @click="jumpToHistory(activeLine, row.platform_type)">看已发</el-button>
+              <el-button link type="primary" size="small" @click="jumpToDrafts(activeLine, row.platform_type)">看草稿</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -223,12 +138,6 @@
       <el-card class="filter-card">
         <div class="toolbar">
           <div class="left-filters">
-            <el-select v-model="filterContentLine" placeholder="全部内容线" clearable style="width: 140px" @change="loadHistory">
-              <el-option label="全部内容线" value="" />
-              <el-option label="通用宣发" value="general" />
-              <el-option label="个人 IP" value="personal" />
-            </el-select>
-
             <el-select v-model="filterPlatform" placeholder="全部平台" clearable style="width: 130px" @change="loadHistory">
               <el-option label="全部平台" :value="null" />
               <el-option v-for="(name, type) in platformMap" :key="type" :label="name" :value="Number(type)" />
@@ -394,11 +303,6 @@
             <span>当前共 <strong>{{ draftList.length }}</strong> 篇待发草稿/预排期（未排期置顶，过期标红；已发历史镜像已隐藏）。</span>
           </div>
           <div class="draft-toolbar-actions">
-            <el-select v-model="draftContentLine" placeholder="全部内容线" clearable style="width: 130px" @change="loadDrafts">
-              <el-option label="全部内容线" value="" />
-              <el-option label="通用宣发" value="general" />
-              <el-option label="个人 IP" value="personal" />
-            </el-select>
             <el-select v-model="draftPlatform" placeholder="全部平台" clearable style="width: 130px" @change="loadDrafts">
               <el-option label="全部平台" :value="null" />
               <el-option v-for="(name, type) in platformMap" :key="type" :label="name" :value="Number(type)" />
@@ -631,7 +535,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Search, Refresh, Warning, RefreshRight, Edit, List, FolderOpened, DataBoard } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -640,6 +544,7 @@ import { http } from '@/utils/request'
 const router = useRouter()
 const retryingId = ref(null)
 
+const activeLine = ref('general')
 const activeTab = ref('overview')
 const lastUpdated = ref('')
 const refreshingAll = ref(false)
@@ -651,6 +556,9 @@ const updateIsMobile = (e) => {
 
 const loadingOverview = ref(false)
 const overview = ref({ general: [], personal: [], server_time: '' })
+const overviewRows = computed(() => (
+  activeLine.value === 'personal' ? (overview.value.personal || []) : (overview.value.general || [])
+))
 
 const draftList = ref([])
 const draftContentLine = ref('')
@@ -787,7 +695,7 @@ const loadHistory = async (showLoading = true) => {
       pageSize: pageSize.value,
       platform: filterPlatform.value,
       status: filterStatus.value || undefined,
-      contentLine: filterContentLine.value || undefined,
+      contentLine: activeLine.value,
       keyword: searchKeyword.value || undefined
     }
     const res = await http.get('/getPublishHistory', params)
@@ -806,7 +714,7 @@ const loadDrafts = async (showLoading = true) => {
   if (showLoading) loadingDrafts.value = true
   try {
     const params = {
-      contentLine: draftContentLine.value || undefined,
+      contentLine: activeLine.value,
       platform: draftPlatform.value || undefined
     }
     const res = await http.get('/getDrafts', params)
@@ -830,6 +738,13 @@ const refreshAll = async (showLoading = false) => {
   }
 }
 
+const handleLineChange = () => {
+  filterPlatform.value = null
+  draftPlatform.value = null
+  currentPage.value = 1
+  refreshAll(false)
+}
+
 const handleTabChange = () => {
   if (activeTab.value === 'overview') loadOverview(false)
   if (activeTab.value === 'history') loadHistory(false)
@@ -837,6 +752,7 @@ const handleTabChange = () => {
 }
 
 const jumpToHistory = (line, platformType) => {
+  activeLine.value = line
   filterContentLine.value = line
   filterPlatform.value = platformType
   filterStatus.value = ''
@@ -846,6 +762,7 @@ const jumpToHistory = (line, platformType) => {
 }
 
 const jumpToDrafts = (line, platformType) => {
+  activeLine.value = line
   draftContentLine.value = line
   draftPlatform.value = platformType
   activeTab.value = 'drafts'
@@ -1039,7 +956,7 @@ onUnmounted(() => {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 20px;
+    margin-bottom: 12px;
     flex-wrap: wrap;
     gap: 12px;
 
@@ -1066,6 +983,19 @@ onUnmounted(() => {
       display: flex;
       align-items: center;
       gap: 10px;
+    }
+  }
+
+  .line-tabs {
+    margin-bottom: 12px;
+
+    :deep(.el-tabs__header) {
+      margin-bottom: 0;
+    }
+
+    :deep(.el-tabs__item) {
+      font-size: 15px;
+      font-weight: 600;
     }
   }
 
