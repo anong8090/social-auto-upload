@@ -607,7 +607,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--dir", help="直接指定该期文案目录（默认按 --episode 自动发现）")
     parser.add_argument(
         "--content-line", default="general",
-        help="内容线：general/lanxu=通用宣发（覆盖河狸云全产品，含在研功能）；yishu/zhishu=同线产品的素材归属标记；个人 IP 使用 publish_ai_share.py 或 publish_ai_share_longform.py",
+        help="内容线：general/lanxu=通用宣发（覆盖河狸云全产品，含在研功能）；yishu/zhishu=同线产品的素材归属标记；个人 IP 使用 publish_ai_share.py 或 publish_ai_share_longform.py；视频线（video）使用 publish_video.py",
     )
     parser.add_argument("--base", default=None, help="物料包根目录（默认取内容线配置的 material_root）")
     parser.add_argument("--platforms", default="auto", help="auto 或逗号分隔的平台类型，如 5,7,9,11")
@@ -680,6 +680,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.content_line == "personal":
         parser.error("个人 IP 请使用 publish_ai_share.py 或 publish_ai_share_longform.py")
+    if args.content_line in ("video", "short-video"):
+        parser.error("内容线 video（视频线）请使用 publish_video.py")
     try:
         # 通用宣发不分产品抽线；yishu/zhishu 仅作素材目录归属与历史记录兼容。
         args.content_line = content_lines.resolve_line_id(args.content_line)

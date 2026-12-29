@@ -76,6 +76,47 @@
         "workdays_only": false,
         "registry_path": "docs/personal-ip/PERSONAL_IP_TOPICS.md"
       }
+    },
+    "video": {
+      "label": "视频线（短视频）",
+      "aliases": [
+        "short-video"
+      ],
+      "description": "视频线：个人 IP 短视频（真人口播 + 实拍 + AI 视频素材 + 代码动效），首发视频号/抖音/快手/B站，每天 1 条封顶；与通用宣发、个人 IP 图文线隔离",
+      "material_root": "河狸云_短视频物料包",
+      "brand_assets": "",
+      "logo": "",
+      "shots": "",
+      "visual_theme": "personal",
+      "extra_banned_terms": [],
+      "forbidden_brand_terms": [
+        "蓝枢",
+        "Planora",
+        "河狸云·蓝枢",
+        "瑞信",
+        "意枢",
+        "知枢"
+      ],
+      "forbidden_material_markers": [],
+      "group": "video",
+      "dir_marker": "",
+      "ai_declare": true,
+      "daily_reconcile": {
+        "daily_target": 1,
+        "workdays_only": false,
+        "platforms": [
+          2,
+          3,
+          4,
+          6
+        ],
+        "title_limits": {
+          "2": 30,
+          "3": 30,
+          "4": 30,
+          "6": 80
+        }
+      }
     }
   },
   "product_markers": {

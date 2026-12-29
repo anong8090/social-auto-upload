@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""内容线配置：两条内容线口径、路径按线隔离、额外禁用词进入合规闸门。"""
+"""内容线配置：三条内容线口径、路径按线隔离、额外禁用词进入合规闸门。"""
 from __future__ import annotations
 
 import json
@@ -34,7 +34,16 @@ def test_default_line_is_general_publish():
 
 def test_products_are_grouped_as_material_markers_not_content_lines():
     assert content_lines.general_line_id() == "general"
-    assert set(content_lines._load()["lines"]) == {"general", "personal"}
+    assert set(content_lines._load()["lines"]) == {"general", "personal", "video"}
+    assert content_lines.resolve_line_id("short-video") == "video"
+    assert content_lines.line_group("video") == "video"
+    assert content_lines.should_declare_ai("video") is True
+    vcfg = content_lines.daily_reconcile_config("video")
+    assert vcfg["daily_target"] == 1
+    assert vcfg["platforms"] == [2, 3, 4, 6]
+    assert vcfg["title_limits"] == {"2": 30, "3": 30, "4": 30, "6": 80}
+    assert "瑞信" in content_lines.forbidden_brand_terms("video")
+    assert content_lines.require_path("video", "material_root").name == "河狸云_短视频物料包"
     assert set(content_lines.product_markers()) >= {"yishu", "zhishu"}
     assert content_lines.get_content_line("yishu")["group"] == "product"
     assert content_lines.get_content_line("zhishu")["group"] == "product"

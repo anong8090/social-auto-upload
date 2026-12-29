@@ -1,14 +1,16 @@
 # 自媒体发布平台 —— 核心规范与执行总纲 (AGENTS.md)
 
-> **平台定位**：本仓库是通用自媒体发布平台。**2026-12-23 用户定版：只有两条内容线**——
+> **平台定位**：本仓库是通用自媒体发布平台。**2026-12-23 用户定版只有两条内容线，2026-12-29 新增第三条视频线**——
 > 1. **通用宣发内容**（瑞信河狸云全产品公开宣发，含官网 https://www.ricent.com/ 全部模块与本机在研功能）；
-> 2. **个人 IP 内容**（小红书、微信公众号、X）。
+> 2. **个人 IP 内容**（小红书、微信公众号、X 图文）；
+> 3. **视频线**（个人 IP 短视频：视频号/抖音/快手/B站，每天 1 条封顶，走 `publish_video.py`）。
 >
-> 蓝枢、意枢、知枢只是河狸云的产品/素材归属标记，不是内容线，也不限定通用宣发选题范围。差异集中在 [omnipost/myUtils/content_lines.json](omnipost/myUtils/content_lines.json)（`lines` 仅 `general`[兼容别名 `lanxu`] 与 `personal`；`yishu`/`zhishu` 在 `product_markers` 段兼容第 39~48 期旧目录）。历史记录与 `NULL` 值已统一回填为 `general`。物料包目录为 `河狸云_通用宣发物料包/`。
+> 蓝枢、意枢、知枢只是河狸云的产品/素材归属标记，不是内容线，也不限定通用宣发选题范围。差异集中在 [omnipost/myUtils/content_lines.json](omnipost/myUtils/content_lines.json)（`lines` 为 `general`[兼容别名 `lanxu`]、`personal` 与 `video`[别名 `short-video`]；`yishu`/`zhishu` 在 `product_markers` 段兼容第 39~48 期旧目录）。历史记录与 `NULL` 值已统一回填为 `general`。物料包目录为 `河狸云_通用宣发物料包/`，视频线为 `河狸云_短视频物料包/`。
 >
 > **最高优先级准则**：本文件是总纲（精简防截断），新会话先读本文件，按任务加载对应细则：
 > - 通用宣发细则：[docs/rules/general-publish.md](docs/rules/general-publish.md) · 技能 `general-publish`
 > - 个人 IP 细则：[docs/rules/personal-ip.md](docs/rules/personal-ip.md) · 技能 `personal-ip-ai-content` · 框架正本 [docs/personal-ip/PERSONAL_IP_FRAMEWORK.md](docs/personal-ip/PERSONAL_IP_FRAMEWORK.md)
+> - 视频线细则：[docs/rules/video.md](docs/rules/video.md) · 技能 `video-shortform` · 生产方法正本 [docs/video/VIDEO_PRODUCTION_WORKFLOW.md](docs/video/VIDEO_PRODUCTION_WORKFLOW.md)
 > - 平台排障与 DEAD ENDS：[docs/平台排障与实测记录.md](docs/平台排障与实测记录.md)
 > - 发布前闸门：[REVIEW.md](REVIEW.md)
 >
@@ -16,13 +18,14 @@
 
 ---
 
-## 一、 核心红线（两条线通用）
+## 一、 核心红线（三条线通用）
 
-1. **两条线彻底隔离**：
+1. **三条线彻底隔离**：
    - 通用宣发：**随机 4 平台 + 随机 1 贴吧 = 每天 5 篇封顶**（2026-12-25 用户定版；`AUTO_PUBLISHABLE_PLATFORMS = (5, 7, 8, 9, 11, 13, 14, 15)`，贴吧候选见 `content_lines.json` 的 `tieba_candidate_bars`，不要误用 `preflight.DEFAULT_POOL` 账户巡检全集）。显式 `--platforms` 同受配额约束，发满 5 篇返回 0。
    - 小红书 (`1`) 账号已恢复、`BANNED_PLATFORMS` 已清空，但**仅个人 IP 线**，不进通用随机池。
    - 微信公众号 (`12`) `MAINLINE_FORBIDDEN_PLATFORMS[12]` 硬拦截，**仅个人 IP 线**。
    - 个人 IP 线不进通用随机池、不回填通用线飞书台账、不复用主线母本与配图。
+   - 视频线 (`video`，别名 `short-video`) 独立于另两条线：物料根 `河狸云_短视频物料包/`，平台池 视频号 (`2`) / 抖音 (`3`) / 快手 (`4`) / B站 (`6`)，**每天 1 条封顶**（`video.daily_target=1`），只走 `publish_video.py`（`publish_episode.py` 拒绝 `--content-line video`），不回填通用线飞书台账；个人 IP 口径（不提 `蓝枢/意枢/知枢/瑞信` 等品牌与公司词），`video.ai_declare=true` 按提示勾选「含 AI 生成内容」声明并回读确认。细则见 [docs/rules/video.md](docs/rules/video.md)。
 2. **口径边界**：官网已公开口径据实表述；本机在研功能标明在研方向，不把规划写成上线，不编造效果数字，不引用客户名、内部数据或未授权截图。
 3. **ego 操作通用内容一律直接发布 + 回读核验（2026-12-28 用户定版）**：
    - 凡通用线通过 `ego-browser` 填写的内容，一律点「发布 / 发表」直接公开，不再走存草稿；`publish_episode.py` 默认 `draft=True` 仅约束其自身 legacy 自动上传路径，ego 手动填发不受此限。微博 (`11`)、贴吧 (`10`)、知乎 (`9`，草稿仅存本地)、今日头条 (`7`，2026-12-29 起) 均直接发布；头条点「预览并发布」并回读内容管理页。
@@ -42,7 +45,7 @@
    - **公众号封面独立 2.35:1**，绝不混入正文图列表（锚点数不匹配直接抛错）。
    - **公众号禁按图标序号点击草稿卡片**（2026-12-07 误发事故）：必须按文本定位「编辑」，删前先 `preview_wechat_draft.py` 确认形态（`format=0` 长文 vs `format=8` 图文消息）。
    - **公众号必须走系统 Chrome**；小红书 `--visible-xhs` 独立进程 attach 同一 profile。
-9. **全平台统一视觉排版标准（两条线通用，2026-12-29 用户定版）**：不分个人 IP 还是通用宣发，所有平台发文都要专业简洁、手机好看、让人愿意留下来看，禁止输出密恐文字墙：
+9. **全平台统一视觉排版标准（三条线通用，2026-12-29 用户定版）**：不分个人 IP 还是通用宣发，所有平台发文都要专业简洁、手机好看、让人愿意留下来看，禁止输出密恐文字墙：
    - **纯文本/轻文本短文平台**（小红书图文、公众号贴图、X 串推/短贴、微博、百度贴吧）：统一走「纯文本视觉 5 件套」——首屏 2~3 行直接入戏 + **`01 / 小标题`** 极简斜杠风章节锚点 + 克制功能型语义 Emoji（`❌/✅/📌/👉/⚠️/👇`）+ `【】/「」` 伪加粗（仅标 10%~15% 核心词）+ 1~3 行短段空行与 `—————` 轻分割线区隔文末行动区；
    - **富文本长文平台**（公众号文章、小红书长文、X 文章、百家号、知乎、今日头条、搜狐号、网易号、大鱼号、企鹅号）：清晰小标题层级 + 1~3 行短段留白 + 重点结论加粗高亮 + 结构化清单/对比 + 高清配图按段落穿插（严禁堆在文首或文末）。
 
@@ -69,6 +72,12 @@ omnipost/.venv/bin/python omnipost/scripts/publish_ai_share_longform.py \
   --dir "河狸云_通用宣发物料包/AI能力分享内容线/长文-<主题>" --check-only
 # X 文章说明文字检查
 omnipost/.venv/bin/python omnipost/scripts/x_article_caption_check.py --file <发布说明.md>
+
+# 视频线（短视频，视频号/抖音/快手/B站，每天 1 条封顶）
+omnipost/.venv/bin/python omnipost/scripts/publish_video.py --episode 1 --check-only
+omnipost/.venv/bin/python omnipost/scripts/publish_video.py --episode 1
+omnipost/.venv/bin/python omnipost/scripts/publish_video.py --episode 1 \
+  --record-published --platforms 3 --url "https://www.douyin.com/video/..."
 ```
 
 ---
