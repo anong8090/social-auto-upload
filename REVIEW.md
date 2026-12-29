@@ -26,7 +26,7 @@
 
 ### A4. 发布与回填（发布后立即核）
 
-- [ ] 统一入口执行：`omnipost/scripts/publish_episode.py`（不用根目录一次性脚本），且已先跑 `--check-only` 离线预检通过；默认 `--browser-backend ego` 出包后走 `ego-browser` 填写并直接点「发布 / 发表」（2026-12-28 用户定版，不再存草稿）。
+- [ ] 统一入口执行：`omnipost/scripts/publish_episode.py`（不用根目录一次性脚本），且已先跑 `--check-only` 离线预检通过；默认 `--browser-backend ego` 出包后走 `ego-browser` 填写并直接点「发布 / 发表」（2026-12-29 用户定版，含今日头条，不再存草稿）。
 - [ ] 各平台内容管理页或公开页已按标题回读核验「已发布 / 审核中」并存截图到 `logs/screenshots/`；拿到公开链接后通过 `publish_episode.py --record-published` 完成落库与台账回填；失败平台如实记录，不虚报完成数。
 - [ ] 本地 OmniPost 已入库：`publish_drafts` 与 `publish_history` 记录（含 `published_at`）与实际发布结果一致，面板可核对。
 - [ ] 飞书台账已回填并**回读校验**：公开链接写入 `D~H` 动态平台槽（`平台名\nURL`，贴吧带具体吧名），审核中未出链接写 `平台名：已直接发布（审核中）`；`J` 列备注只写状态或卡点说明，**严禁放任何 URL**；`I` 列完成数保留公式不被覆盖；小红书与微信公众号不占通用线台账槽。

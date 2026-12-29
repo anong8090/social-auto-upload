@@ -628,8 +628,8 @@ def test_auto_pool_includes_sohu_and_zhihu():
     print("✅ 主线随机选台：搜狐号、知乎、头条、网易、大鱼均在候选池")
 
 
-def test_daily_tieba_pair_and_toutiao_prepare_only_default():
-    """每天随机一个贴吧；头条在通用随机池内，默认代填而不是 save=0。"""
+def test_daily_tieba_pair_and_toutiao_direct_publish_default():
+    """每天随机一个贴吧；头条在通用随机池内，2026-12-29 起默认与其它平台一致直接发布。"""
     import sqlite3
     import tempfile
     from types import SimpleNamespace
@@ -712,10 +712,36 @@ def test_daily_tieba_pair_and_toutiao_prepare_only_default():
         pe.publish_record.tieba_published_state = original_state
 
     source = (OMNIPOST_DIR / "scripts/publish_episode.py").read_text(encoding="utf-8")
-    assert "use_prepare = ptype == TOUTIAO_PLATFORM and not args.toutiao_save_draft" in source
+    assert "use_prepare = ptype == TOUTIAO_PLATFORM and args.toutiao_prepare_only" in source
+    assert "use_prepare = ptype == TOUTIAO_PLATFORM and not args.toutiao_save_draft" not in source
     assert "未发送保存请求、未点击发布" in source
     assert "ptype == TIEBA_PLATFORM and not args.force" in source
-    print("✅ 每日随机一个贴吧写入选台；头条在池内且默认代填")
+    print("✅ 每日随机一个贴吧写入选台；头条在池内且默认直接发布（仅显式 --toutiao-prepare-only 才代填）")
+
+
+def test_toutiao_dispatch_default_is_direct_publish():
+    """2026-12-29：头条默认直接发布；仅显式 prepare_only 才代填。"""
+    from unittest import mock
+
+    import myUtils.postVideo as post_video
+
+    captured = {}
+
+    def fake_toutiao(title, body, tags, account_list, **kwargs):
+        captured.update(kwargs)
+        return "https://www.toutiao.com/article/123/"
+
+    assets = {"cover": "", "inline": [], "gallery": []}
+    with mock.patch.object(post_video, "post_article_toutiao", side_effect=fake_toutiao):
+        pe._dispatch(7, assets, "标题", "正文", ["cookie.json"], dry_run=False, is_draft=False)
+        assert captured["is_draft"] is False and captured["prepare_only"] is False
+        captured.clear()
+        pe._dispatch(
+            7, assets, "标题", "正文", ["cookie.json"], dry_run=False, is_draft=True,
+            toutiao_prepare_only=True,
+        )
+        assert captured["is_draft"] is True and captured["prepare_only"] is True
+    print("✅ 头条 _dispatch 默认直接发布，仅显式 prepare_only 才代填")
 
 
 def test_ai_share_xhs_readback_regressions():
@@ -878,7 +904,8 @@ def main():
     test_sohu_ai_declaration_wording_matches_page()
     test_sohu_upload_respects_global_headless_setting()
     test_auto_pool_includes_sohu_and_zhihu()
-    test_daily_tieba_pair_and_toutiao_prepare_only_default()
+    test_daily_tieba_pair_and_toutiao_direct_publish_default()
+    test_toutiao_dispatch_default_is_direct_publish()
     test_link_collector_item_id_and_public_guard()
     test_qiehao_title_match_exact()
     test_compliance_blocks_missing_inline_images()

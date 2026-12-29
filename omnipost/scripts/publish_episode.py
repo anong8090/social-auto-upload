@@ -49,7 +49,7 @@ LONG_FORM_PLATFORMS = (5, 7, 8, 9, 12, 13, 14, 15)
 SHORT_FORM_PLATFORMS = (10, 11)
 
 # 禁止自动化操作浏览器的平台：只产出「待发内容包」，由人工到后台发布。
-# 头条已在通用随机池：默认走代填，不进这个名单。
+# 头条已在通用随机池：2026-12-29 起与其它平台一致走 ego 直接发布，不进这个名单。
 MANUAL_PACKAGE_PLATFORMS = ()
 
 # auto 选台从「账号已绑定且 cookie 就绪」的平台中抽取；运行期由 pick_random_platforms
@@ -152,8 +152,9 @@ def _dispatch(platform_type: int, assets: Dict[str, Any], title: str, body: str,
             **common,
         )
     elif platform_type == 7:
-        # 默认 prepare_only=True：可见窗口代填，不发 save=0、不点发布。
-        # 只有调用方显式关掉 prepare_only 且 is_draft=True，才会走 save=0。
+        # 2026-12-29 起默认与其它平台一致：is_draft=False 时直接投稿。
+        # 只有调用方显式传 --toutiao-prepare-only 才走代填（不发 save=0、不点发布）；
+        # legacy 后端 is_draft=True 时走 save=0（账号仍可能返回 7050）。
         return post_article_toutiao(
             title, body, tags, account_list,
             work_statements=["引用AI"],
@@ -659,11 +660,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.add_argument(
         "--toutiao-prepare-only", action="store_true",
-        help="今日头条代填（默认已是这个行为）：可见浏览器填好后由人工发布，不发保存请求、不点发布",
-    )
-    parser.add_argument(
-        "--toutiao-save-draft", action="store_true",
-        help="显式恢复头条 save=0 自动存草稿。账号仍可能被平台拒绝；不能与 --publish 或 --toutiao-prepare-only 同用",
+        help="仅今日头条：显式只代填不发布（默认与其它平台一致，ego 填完直接点「预览并发布」）",
     )
     parser.add_argument("--rule-check", action="store_true", help="仅校验合规规则是否可信，不加载素材/不发布")
     parser.add_argument(
@@ -695,14 +692,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         except content_lines.ContentLineConfigError as exc:
             print(f"❌ {exc}", file=sys.stderr)
             return 2
-
-    if args.toutiao_save_draft and args.toutiao_prepare_only:
-        print("❌ --toutiao-save-draft 与 --toutiao-prepare-only 不能同时使用", file=sys.stderr)
-        return 2
-
-    if args.toutiao_save_draft and not args.draft:
-        print("❌ --toutiao-save-draft 只恢复 save=0 存草稿，不能与 --publish 同时使用", file=sys.stderr)
-        return 2
 
     if args.toutiao_prepare_only and not args.draft:
         print("❌ --toutiao-prepare-only 不能与 --publish 同时使用（代填模式绝不点发布）", file=sys.stderr)
@@ -982,8 +971,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         #            换浏览器/换 profile 就看不到，等于没存，只能直接发布；
         #   微博(11)、百度贴吧(10)——平台本身没有真草稿入口，
         #            草稿模式只能做到「填好但不发布」，无实质意义。
-        # 头条(7) 已在通用随机池；默认仍按代填处理：不发 save=0、不点发布。
-        # 只有 --toutiao-save-draft 才恢复自动存草稿。
+        # 2026-12-29 用户定版：头条(7)与其它通用平台一致，ego 填完直接点「预览并发布」；
+        # 只有显式 --toutiao-prepare-only 才只代填不发布；legacy 后端 is_draft=True 即尝试 save=0。
         DIRECT_PUBLISH_PLATFORMS = (9, 11, 10)
         draft_only = bool(args.draft) or ptype in MANUAL_PACKAGE_PLATFORMS
         if args.draft and ptype in DIRECT_PUBLISH_PLATFORMS:
@@ -992,9 +981,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 f"  ℹ️ {pname} 不支持平台侧草稿（草稿仅存本地浏览器/无草稿入口），"
                 f"本次按真实发布执行"
             )
-        use_prepare = ptype == TOUTIAO_PLATFORM and not args.toutiao_save_draft
-        if use_prepare and not args.draft:
-            print(f"  ℹ️ {pname} 不随 --publish 自动投稿，改为代填（不发保存请求、不点发布）")
+        use_prepare = ptype == TOUTIAO_PLATFORM and args.toutiao_prepare_only
         if use_prepare or args.dry_run:
             opening_status = publish_record.STATUS_PREVIEW
         elif draft_only:
