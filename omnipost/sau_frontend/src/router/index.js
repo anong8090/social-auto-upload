@@ -18,9 +18,20 @@ const routes = [
     component: PublishCenter
   },
   {
+    path: '/personal-ip',
+    name: 'PersonalIP',
+    component: PublishHistory,
+    props: { fixedLine: 'personal' }
+  },
+  {
+    path: '/general-publish',
+    name: 'GeneralPublish',
+    component: PublishHistory,
+    props: { fixedLine: 'general' }
+  },
+  {
     path: '/publish-history',
-    name: 'PublishHistory',
-    component: PublishHistory
+    redirect: '/personal-ip'
   },
   {
     path: '/account-management',
