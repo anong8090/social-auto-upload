@@ -16,12 +16,12 @@ from typing import Dict, List, Optional, Tuple
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_DIR / "omnipost"))
-from myUtils import content_lines  # noqa: E402
+from myUtils import content_lines, ip_topics  # noqa: E402
 
 MATERIAL_ROOT = content_lines.require_path("personal", "ip_material_root")
-DEFAULT_REGISTRY = PROJECT_DIR / "docs" / "personal-ip" / "PERSONAL_IP_TOPICS.md"
+DEFAULT_REGISTRY = ip_topics.DEFAULT_REGISTRY
 
-HEADER = ["日期", "标题", "一句话判断", "支柱", "层级", "状态", "目录", "平台链接"]
+HEADER = ip_topics.HEADER
 STATUSES = ("未写", "已写", "已存草稿", "已发布", "作废")
 TITLE_HARD_LIMIT = 0.82
 TITLE_WARN_LIMIT = 0.70
@@ -30,45 +30,10 @@ DATE_DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:[_-].*)?$")
 PENDING_JUDGMENTS = {"", "待补", "待填写", "TBD"}
 
 
-def _clean_cell(value: str) -> str:
-    return re.sub(r"\s+", " ", value.replace("|", "／").replace("\n", " ")).strip()
-
-
-def _split_row(line: str) -> List[str]:
-    return [_clean_cell(cell) for cell in line.strip().strip("|").split("|")]
-
-
-def _load_rows(path: Path) -> List[Dict[str, str]]:
-    if not path.exists():
-        return []
-    rows: List[Dict[str, str]] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip().startswith("|"):
-            continue
-        cells = _split_row(line)
-        if not cells or cells[0] == "日期":
-            continue
-        if all(set(cell) <= {"-", ":"} for cell in cells if cell):
-            continue
-        if len(cells) < len(HEADER):
-            cells += [""] * (len(HEADER) - len(cells))
-        rows.append(dict(zip(HEADER, cells[: len(HEADER)])))
-    return rows
-
-
-def _write_rows(path: Path, rows: List[Dict[str, str]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lines = [
-        "# 个人 IP 选题登记",
-        "",
-        "> 一句话判断由人填写；脚本只做词面查重，最终是否换题由人决定。",
-        "",
-        "| " + " | ".join(HEADER) + " |",
-        "| " + " | ".join(["---"] * len(HEADER)) + " |",
-    ]
-    for row in rows:
-        lines.append("| " + " | ".join(_clean_cell(row.get(key, "")) for key in HEADER) + " |")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+_clean_cell = ip_topics.clean_cell
+_split_row = ip_topics.split_row
+_load_rows = ip_topics.load_topic_rows
+_write_rows = ip_topics.write_topic_rows
 
 
 def _iter_day_dirs(root: Path) -> List[Path]:
@@ -253,14 +218,21 @@ def verify(root: Path, registry: Path) -> int:
         print(f"❌ 内容线根目录不存在：{root}", file=sys.stderr)
         return 2
     rows = _load_rows(registry)
-    registered = {
+    registered_all = {
         row.get("目录", "")
         for row in rows
         if row.get("目录") and DATE_DIR_RE.match(Path(row["目录"]).name)
     }
+    registered_active = {
+        row.get("目录", "")
+        for row in rows
+        if row.get("目录")
+        and row.get("状态", "").strip() not in {"未写", "暂缓", "已合并", "作废"}
+        and DATE_DIR_RE.match(Path(row["目录"]).name)
+    }
     actual = {day_dir.relative_to(root).as_posix() for day_dir in _iter_day_dirs(root)}
-    missing_rows = sorted(actual - registered)
-    missing_dirs = sorted(registered - actual)
+    missing_rows = sorted(actual - registered_all)
+    missing_dirs = sorted(d for d in (registered_active - actual) if not (root / d).is_dir())
 
     if missing_rows:
         print("有目录无登记：")

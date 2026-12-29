@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from myUtils import content_lines, preflight, publish_record
+from myUtils import content_lines, ip_topics, preflight, publish_record
 
 DRAFT_STATUSES = ("draft", "scheduled", "published")
 ACTIVE_DRAFT_STATUSES = ("draft", "scheduled")
@@ -552,4 +552,143 @@ def get_ledger_overview(db_path: Path) -> Dict[str, Any]:
         "server_time": now_str,
         "general": general,
         "personal": personal,
+    }
+
+
+_TERMINAL_TOPIC_STATUSES = {
+    "作废": ("archived", "作废"),
+    "暂缓": ("paused", "暂缓"),
+    "已合并": ("merged", "已合并"),
+}
+
+_FORM_LABELS = {
+    "longform": "长文",
+    "tietu": "贴图",
+    "note": "图文",
+    "thread": "串推",
+    "article": "文章",
+    "short": "短帖",
+}
+
+
+def _derive_topic_status(
+    manual_status: str, linked_drafts: List[Dict[str, Any]]
+) -> Tuple[str, str]:
+    """根据人工终态与关联草稿自动推导选题状态（不写死重复状态）。"""
+    raw = (manual_status or "").strip()
+    if raw in _TERMINAL_TOPIC_STATUSES:
+        return _TERMINAL_TOPIC_STATUSES[raw]
+    if "已删除" in raw:
+        return "archived", "已删除"
+    if linked_drafts:
+        if any(d["status"] == "published" for d in linked_drafts):
+            return "published", "已分发"
+        return "in_progress", "制作中"
+    if "已发表" in raw or "已发布" in raw:
+        return "published", "已分发"
+    if "已存草稿" in raw or "已写" in raw or "草稿" in raw:
+        return "in_progress", "制作中"
+    return "todo", "待写"
+
+
+def get_topic_board(
+    db_path: Path, registry_path: Optional[Path] = None
+) -> Dict[str, Any]:
+    """只读汇总个人 IP 选题库（TOPICS.md 真源）与 SQLite 草稿/发布进度。"""
+    publish_record.ensure_publish_drafts_schema(db_path)
+    reg_path = Path(registry_path) if registry_path is not None else ip_topics.DEFAULT_REGISTRY
+    topic_rows = ip_topics.load_topic_rows(reg_path)
+
+    with _connect(db_path) as conn:
+        draft_rows = conn.execute(
+            """
+            SELECT id, platform_type, platform_name, title, status,
+                   planned_at, draft_key, external_ref, updated_at
+              FROM publish_drafts
+             WHERE content_line = 'personal'
+             ORDER BY updated_at DESC, id DESC
+            """
+        ).fetchall()
+
+    drafts_by_key: Dict[str, List[Dict[str, Any]]] = {}
+    no_key_drafts: List[Dict[str, Any]] = []
+    for r in draft_rows:
+        tkey, form = ip_topics.parse_draft_key(r["draft_key"])
+        pt = int(r["platform_type"] or 0)
+        entry = {
+            "id": int(r["id"]),
+            "platform_type": pt,
+            "platform_name": r["platform_name"] or preflight.PLATFORM_NAMES.get(pt, f"平台{pt}"),
+            "title": r["title"] or "",
+            "status": (r["status"] or "draft").strip(),
+            "planned_at": (r["planned_at"] or "").strip(),
+            "draft_key": (r["draft_key"] or "").strip(),
+            "form": form,
+            "form_label": _FORM_LABELS.get(form, form),
+            "topic_key": tkey,
+        }
+        if tkey:
+            drafts_by_key.setdefault(tkey, []).append(entry)
+        else:
+            no_key_drafts.append(entry)
+
+    matched_keys: set[str] = set()
+    items: List[Dict[str, Any]] = []
+    counts = {"todo": 0, "in_progress": 0, "published": 0, "archived": 0}
+
+    for idx, row in enumerate(topic_rows, start=1):
+        raw_dir = (row.get("目录") or "").strip()
+        tkey = ip_topics.extract_topic_key(raw_dir)
+        linked = drafts_by_key.get(tkey, []) if tkey else []
+        if tkey and linked:
+            matched_keys.add(tkey)
+
+        status_code, status_label = _derive_topic_status(row.get("状态", ""), linked)
+        if status_code in ("archived", "paused", "merged"):
+            counts["archived"] += 1
+        else:
+            counts[status_code] = counts.get(status_code, 0) + 1
+
+        items.append(
+            {
+                "row_index": idx,
+                "date": (row.get("日期") or "").strip(),
+                "title": (row.get("标题") or "").strip(),
+                "judgment": (row.get("一句话判断") or "").strip(),
+                "pillar": (row.get("支柱") or "").strip(),
+                "usage": (row.get("层级") or "").strip(),
+                "manual_status": (row.get("状态") or "").strip(),
+                "directory": raw_dir,
+                "topic_key": tkey,
+                "status_code": status_code,
+                "status_label": status_label,
+                "draft_count": sum(1 for d in linked if d["status"] == "draft"),
+                "scheduled_count": sum(1 for d in linked if d["status"] == "scheduled"),
+                "published_count": sum(1 for d in linked if d["status"] == "published"),
+                "linked_drafts": linked,
+            }
+        )
+
+    unlinked_drafts: List[Dict[str, Any]] = list(no_key_drafts)
+    for tkey, dlist in drafts_by_key.items():
+        if tkey not in matched_keys:
+            unlinked_drafts.extend(dlist)
+
+    # 排序：待写优先放最前，其次制作中，再已分发，最后归档/合并；同组按日期倒序，同日按登记先后
+    status_order = {"todo": 0, "in_progress": 1, "published": 2, "paused": 3, "merged": 4, "archived": 5}
+    items.sort(key=lambda x: (status_order.get(x["status_code"], 9), -(int(x["date"].replace("-", "")) if x["date"].replace("-", "").isdigit() else 0), int(x["row_index"])))
+
+    return {
+        "server_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "registry_path": str(reg_path),
+        "summary": {
+            "total": len(items),
+            "todo": counts["todo"],
+            "in_progress": counts["in_progress"],
+            "published": counts["published"],
+            "archived": counts["archived"],
+            "unlinked_drafts_count": len(unlinked_drafts),
+        },
+        "items": items,
+        "unlinked_drafts": unlinked_drafts,
     }
