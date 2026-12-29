@@ -561,14 +561,85 @@ _TERMINAL_TOPIC_STATUSES = {
     "已合并": ("merged", "已合并"),
 }
 
-_FORM_LABELS = {
-    "longform": "长文",
-    "tietu": "贴图",
-    "note": "图文",
-    "thread": "串推",
-    "article": "文章",
-    "short": "短帖",
+# 各平台真实内容形态声明式映射（唯一真源，不硬编码散落各处）
+PLATFORM_CONTENT_FORMS: Dict[int, Dict[str, str]] = {
+    12: {"article": "文章", "tietu": "贴图"},
+    16: {"article": "文章", "thread": "串推", "short": "短贴", "quote": "引用转发"},
+    1: {"note": "图文", "longform": "长文", "video": "视频"},
+    10: {"post": "帖子", "article": "帖子"},
+    11: {"weibo": "微博", "short": "微博", "article": "微博"},
 }
+
+_PLATFORM_DEFAULT_FORM: Dict[int, Tuple[str, str]] = {
+    12: ("article", "文章"),
+    16: ("short", "短贴"),
+    1: ("note", "图文"),
+    10: ("post", "帖子"),
+    11: ("weibo", "微博"),
+    2: ("video", "视频"),
+    3: ("video", "视频"),
+    4: ("video", "视频"),
+    6: ("video", "视频"),
+}
+
+
+def resolve_content_form(
+    platform_type: Any,
+    content_type: Optional[str] = None,
+    draft_key: Optional[str] = None,
+    title: Optional[str] = None,
+) -> Tuple[str, str]:
+    """根据平台、content_type 与 draft_key 解析真实内容形态 (form_code, form_label)。"""
+    try:
+        pt = int(platform_type or 0)
+    except (TypeError, ValueError):
+        pt = 0
+
+    _, key_form = ip_topics.parse_draft_key(draft_key)
+    raw = (content_type or "").strip().lower()
+    # 优先使用 draft_key 中显式携带的形态（如果 content_type 只是历史默认值 article）
+    cand = key_form.lower() if (key_form and (not raw or raw == "article")) else raw
+
+    # 按平台规范化历史别名
+    if pt == 12:
+        if cand in ("longform", "article", ""):
+            return "article", "文章"
+        if cand == "tietu":
+            return "tietu", "贴图"
+    elif pt == 1:
+        if cand in ("note", "tietu", "article", ""):
+            return "note", "图文"
+        if cand == "longform":
+            return "longform", "长文"
+        if cand == "video":
+            return "video", "视频"
+    elif pt == 16:
+        if cand in ("thread", "short", "article", "quote"):
+            return cand, PLATFORM_CONTENT_FORMS[16][cand]
+        t = (title or "")
+        if "串推" in t:
+            return "thread", "串推"
+        if "短帖" in t or "短贴" in t:
+            return "short", "短贴"
+        if "引用" in t:
+            return "quote", "引用转发"
+        if "文章" in t:
+            return "article", "文章"
+        return "short", "短贴"
+
+    elif pt == 10:
+        return "post", "帖子"
+    elif pt == 11:
+        return "weibo", "微博"
+
+    forms = PLATFORM_CONTENT_FORMS.get(pt)
+    if forms and cand in forms:
+        return cand, forms[cand]
+    if pt in _PLATFORM_DEFAULT_FORM:
+        return _PLATFORM_DEFAULT_FORM[pt]
+    if cand == "video":
+        return "video", "视频"
+    return (cand or "article"), "文章"
 
 
 def _derive_topic_status(
@@ -602,7 +673,7 @@ def get_topic_board(
     with _connect(db_path) as conn:
         draft_rows = conn.execute(
             """
-            SELECT id, platform_type, platform_name, title, status,
+            SELECT id, platform_type, platform_name, content_type, title, status,
                    planned_at, draft_key, external_ref, updated_at
               FROM publish_drafts
              WHERE content_line = 'personal'
@@ -613,8 +684,11 @@ def get_topic_board(
     drafts_by_key: Dict[str, List[Dict[str, Any]]] = {}
     no_key_drafts: List[Dict[str, Any]] = []
     for r in draft_rows:
-        tkey, form = ip_topics.parse_draft_key(r["draft_key"])
+        tkey, _ = ip_topics.parse_draft_key(r["draft_key"])
         pt = int(r["platform_type"] or 0)
+        form_code, form_label = resolve_content_form(
+            pt, r["content_type"], r["draft_key"], r["title"]
+        )
         entry = {
             "id": int(r["id"]),
             "platform_type": pt,
@@ -623,8 +697,8 @@ def get_topic_board(
             "status": (r["status"] or "draft").strip(),
             "planned_at": (r["planned_at"] or "").strip(),
             "draft_key": (r["draft_key"] or "").strip(),
-            "form": form,
-            "form_label": _FORM_LABELS.get(form, form),
+            "form": form_code,
+            "form_label": form_label,
             "topic_key": tkey,
         }
         if tkey:

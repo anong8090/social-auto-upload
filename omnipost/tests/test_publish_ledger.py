@@ -369,3 +369,17 @@ def test_topic_board_derives_status_and_exposes_unlinked(tmp_path: Path):
     assert board["summary"]["archived"] == 1
     assert board["summary"]["unlinked_drafts_count"] == 1
     assert board["unlinked_drafts"][0]["title"] == "未登记的草稿"
+
+
+def test_resolve_content_form_mapping():
+    assert ledger.resolve_content_form(12, "article") == ("article", "文章")
+    assert ledger.resolve_content_form(12, "longform") == ("article", "文章")
+    assert ledger.resolve_content_form(12, "article", "personal:x:12:tietu") == ("tietu", "贴图")
+    assert ledger.resolve_content_form(16, "article", "personal:x:16:thread") == ("thread", "串推")
+    assert ledger.resolve_content_form(16, "short") == ("short", "短贴")
+    assert ledger.resolve_content_form(16, "quote") == ("quote", "引用转发")
+    assert ledger.resolve_content_form(16, "article", None, "某长文（X文章）") == ("article", "文章")
+    assert ledger.resolve_content_form(1, "note") == ("note", "图文")
+    assert ledger.resolve_content_form(1, "longform") == ("longform", "长文")
+    assert ledger.resolve_content_form(10, "article") == ("post", "帖子")
+    assert ledger.resolve_content_form(11, "article") == ("weibo", "微博")

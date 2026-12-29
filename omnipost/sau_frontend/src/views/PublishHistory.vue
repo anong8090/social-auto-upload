@@ -178,8 +178,8 @@
                 <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain" size="small">
                   {{ row.platform_name || platformMap[row.platform_type] || ('平台' + row.platform_type) }}
                 </el-tag>
-                <el-tag size="small" :type="getContentLineTag(row.content_line)">
-                  {{ getContentLineLabel(row.content_line) }}
+                <el-tag v-if="row.form_label" size="small" type="info" effect="plain">
+                  {{ row.form_label }}
                 </el-tag>
               </div>
               <el-tag size="small" :type="getStatusTag(row.status)">{{ getStatusLabel(row.status) }}</el-tag>
@@ -208,10 +208,10 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="内容线" width="100" align="center">
+          <el-table-column label="类型" width="90" align="center">
             <template #default="{ row }">
-              <el-tag size="small" :type="getContentLineTag(row.content_line)">
-                {{ getContentLineLabel(row.content_line) }}
+              <el-tag size="small" type="info" effect="plain">
+                {{ row.form_label || '文章' }}
               </el-tag>
             </template>
           </el-table-column>
@@ -438,8 +438,8 @@
                 <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain" size="small">
                   {{ row.platform_name || platformMap[row.platform_type] || ('平台' + row.platform_type) }}
                 </el-tag>
-                <el-tag size="small" :type="getContentLineTag(row.content_line)">
-                  {{ getContentLineLabel(row.content_line) }}
+                <el-tag v-if="row.form_label" size="small" type="info" effect="plain">
+                  {{ row.form_label }}
                 </el-tag>
               </div>
               <el-tag size="small" :type="row.status === 'scheduled' ? 'success' : 'info'">
@@ -478,10 +478,10 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="内容线" width="100" align="center">
+          <el-table-column label="类型" width="90" align="center">
             <template #default="{ row }">
-              <el-tag size="small" :type="getContentLineTag(row.content_line)">
-                {{ getContentLineLabel(row.content_line) }}
+              <el-tag size="small" type="info" effect="plain">
+                {{ row.form_label || '文章' }}
               </el-tag>
             </template>
           </el-table-column>
