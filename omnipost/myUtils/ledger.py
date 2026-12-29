@@ -530,7 +530,7 @@ def _build_platform_summary(
 
 
 def get_ledger_overview(db_path: Path) -> Dict[str, Any]:
-    """返回通用宣发与个人 IP 两组的平台总览聚合统计。"""
+    """返回通用宣发、个人 IP 与视频线三组的平台总览聚合统计。"""
     publish_record.ensure_publish_history_schema(db_path)
     publish_record.ensure_publish_drafts_schema(db_path)
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -540,6 +540,8 @@ def get_ledger_overview(db_path: Path) -> Dict[str, Any]:
     tieba_pt = int(rcfg.get("tieba_platform") or 10)
     if tieba_pt not in general_types:
         general_types.append(tieba_pt)
+    vcfg = content_lines.daily_reconcile_config("video")
+    video_types = [int(p) for p in vcfg.get("platforms") or []]
 
     with _connect(db_path) as conn:
         general = _build_platform_summary(
@@ -548,10 +550,14 @@ def get_ledger_overview(db_path: Path) -> Dict[str, Any]:
         personal = _build_platform_summary(
             conn, group="personal", platform_types=list(PERSONAL_PLATFORMS), now_str=now_str
         )
+        video = _build_platform_summary(
+            conn, group="video", platform_types=video_types, now_str=now_str
+        )
     return {
         "server_time": now_str,
         "general": general,
         "personal": personal,
+        "video": video,
     }
 
 

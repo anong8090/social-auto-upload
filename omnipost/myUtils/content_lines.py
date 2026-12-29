@@ -6,8 +6,8 @@
 
 约束：
 - 配置缺失或非法时抛 ``ContentLineConfigError``，调用方应拦截发布，不静默降级；
-- ``lines`` 只放两条内容线：通用宣发（默认键 ``general``，``lanxu`` 仅作兼容历史入库值的别名，不代表产品名）
-  与个人 IP（``personal``）；
+- ``lines`` 放三条内容线：通用宣发（默认键 ``general``，``lanxu`` 仅作兼容历史入库值的别名，不代表产品名）、
+  个人 IP（``personal``）与视频线（``video``，短视频）；
 - 意枢/知枢等已有产品素材目录归属放在 ``product_markers``（兼容旧 ``lines`` 嵌套结构），
   调用方仍可通过 ``get_content_line("yishu")`` / ``resolve_line_id("zhishu")`` 读取；
 - 通用宣发面向河狸云官网全部产品模块及本地在研功能，选题范围不由此配置限定。
@@ -191,7 +191,7 @@ def should_allow_xhs_copy(line_id: Optional[str] = None) -> bool:
 
 
 def line_group(line_id: Optional[str] = None) -> str:
-    """返回内容线或产品素材标记所属业务分组（general / product / personal）。
+    """返回内容线或产品素材标记所属业务分组（general / product / personal / video）。
 
     未知历史值返回空字符串，由调用方显式处理，不静默归入某条线。
     """
@@ -242,6 +242,32 @@ def daily_reconcile_config(line_id: Optional[str] = None) -> Dict[str, Any]:
             raise ContentLineConfigError(
                 f"内容线 {lid!r} 的 daily_reconcile.registry_path 必须是非空字符串"
             )
+    elif group == "video":
+        _require_non_neg_int(raw, "daily_target", lid)
+        platforms = raw.get("platforms")
+        if (
+            not isinstance(platforms, list)
+            or not platforms
+            or any(isinstance(x, bool) or not isinstance(x, int) or x <= 0 for x in platforms)
+        ):
+            raise ContentLineConfigError(
+                f"内容线 {lid!r} 的 daily_reconcile.platforms 必须是非空正整数列表"
+            )
+        limits = raw.get("title_limits")
+        if not isinstance(limits, dict) or not limits:
+            raise ContentLineConfigError(
+                f"内容线 {lid!r} 的 daily_reconcile.title_limits 必须是非空对象"
+            )
+        for key, limit in limits.items():
+            if not str(key).isdigit() or isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+                raise ContentLineConfigError(
+                    f"内容线 {lid!r} 的 daily_reconcile.title_limits[{key!r}] 必须是正整数"
+                )
+        for ptype in platforms:
+            if str(ptype) not in limits:
+                raise ContentLineConfigError(
+                    f"内容线 {lid!r} 的平台 {ptype} 缺少 title_limits 配置"
+                )
     return dict(raw)
 
 
