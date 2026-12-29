@@ -153,7 +153,8 @@ def _history_materials(current_dir: Path) -> List[Tuple[str, str]]:
     if db.exists():
         with sqlite3.connect(str(db)) as conn:
             rows = conn.execute(
-                "select title, content from publish_history where title is not null"
+                "select title, content from publish_history "
+                "where title is not null and COALESCE(content_line, 'general') != 'personal'"
             ).fetchall()
         for title, content in rows:
             materials.append((f"publish_history: {title or ''}", f"{title or ''}\n{content or ''}"))

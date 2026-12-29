@@ -2,35 +2,169 @@
   <div class="publish-history">
     <div class="page-header">
       <div class="header-left">
-        <h1>{{ activeTab === 'drafts' ? '草稿箱' : '发布历史' }}</h1>
+        <h1>发布台账</h1>
         <p class="subtitle">
-          {{ activeTab === 'drafts' ? '查看并管理已推送至各平台后台的草稿，在平台手动发布后可点击「确认完结」归档至发布记录' : '查看所有通过 Web 界面或 AI 智能体提交的内容分发记录与执行状态' }}
+          统一查看每个平台已发了什么、还有哪些草稿、计划什么时候发
+          <span v-if="lastUpdated" class="last-updated">· 最后更新于 {{ lastUpdated }}（切回页面或每 15 秒自动刷新）</span>
         </p>
       </div>
 
       <div class="header-right-nav">
-        <el-radio-group v-model="activeTab" size="default">
+        <el-radio-group v-model="activeTab" size="default" @change="handleTabChange">
+          <el-radio-button label="overview">
+            <el-icon><DataBoard /></el-icon> 平台总览
+          </el-radio-button>
           <el-radio-button label="history">
-            <el-icon><List /></el-icon> 发布记录 ({{ total }})
+            <el-icon><List /></el-icon> 已发布 ({{ total }})
           </el-radio-button>
           <el-radio-button label="drafts">
-            <el-icon><FolderOpened /></el-icon> 草稿箱 ({{ draftList.length }})
+            <el-icon><FolderOpened /></el-icon> 草稿与排期 ({{ draftList.length }})
           </el-radio-button>
         </el-radio-group>
+        <el-button :icon="Refresh" circle :loading="refreshingAll" title="立即刷新台账" @click="refreshAll(true)" />
       </div>
     </div>
 
-    <!-- 1. 发布记录视图 -->
-    <template v-if="activeTab === 'history'">
-      <!-- 筛选工具栏 -->
+    <!-- 1. 平台总览视图 -->
+    <template v-if="activeTab === 'overview'">
+      <el-card v-loading="loadingOverview" class="table-card overview-card">
+        <template #header>
+          <div class="section-header">
+            <span class="section-title">通用宣发（河狸云全产品）</span>
+            <el-tag type="info" size="small">飞书台账为对账备份，完结走 publish_episode.py --record-published</el-tag>
+          </div>
+        </template>
+        <el-table :data="overview.general" stripe style="width: 100%" empty-text="暂无通用宣发平台数据">
+          <el-table-column label="平台" width="120">
+            <template #default="{ row }">
+              <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain">{{ row.platform_name }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="已发 / 审核中" width="130" align="center">
+            <template #default="{ row }">
+              <strong class="num-primary">{{ row.published_count }}</strong>
+              <span v-if="row.under_review_count" class="num-review"> / {{ row.under_review_count }} 审</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="最近一篇" min-width="260" show-overflow-tooltip>
+            <template #default="{ row }">
+              <template v-if="row.latest_published">
+                <el-tag v-if="row.latest_published.status === 'under_review'" size="small" type="warning" style="margin-right: 6px">审核中</el-tag>
+                <a
+                  v-if="row.latest_published.published_url"
+                  :href="row.latest_published.published_url"
+                  target="_blank"
+                  class="title-text"
+                >{{ row.latest_published.title || '（无标题）' }}</a>
+                <span v-else>{{ row.latest_published.title || '（无标题）' }}</span>
+                <div class="meta-time">{{ row.latest_published.published_at }}</div>
+              </template>
+              <span v-else class="text-muted">暂无发布记录</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="当前草稿" width="110" align="center">
+            <template #default="{ row }">
+              <el-button v-if="row.draft_count" link type="primary" @click="jumpToDrafts('general', row.platform_type)">
+                {{ row.draft_count }} 篇
+              </el-button>
+              <span v-else class="text-muted">0</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="下一篇计划" min-width="220" show-overflow-tooltip>
+            <template #default="{ row }">
+              <template v-if="row.next_plan">
+                <span :class="['plan-time', { 'is-overdue': row.next_plan.overdue }]">
+                  {{ row.next_plan.planned_at }}
+                  <el-tag v-if="row.next_plan.overdue" size="small" type="danger" style="margin-left: 4px">已过期</el-tag>
+                </span>
+                <div class="meta-sub">{{ row.next_plan.title }}</div>
+              </template>
+              <span v-else class="text-muted">未排期</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="140" align="center">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="jumpToHistory('general', row.platform_type)">看已发</el-button>
+              <el-button link type="primary" size="small" @click="jumpToDrafts('general', row.platform_type)">看草稿</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-card>
+
+      <el-card v-loading="loadingOverview" class="table-card overview-card" style="margin-top: 20px">
+        <template #header>
+          <div class="section-header">
+            <span class="section-title">个人 IP（小红书 / 公众号 / X）</span>
+            <el-tag type="success" size="small">选题去重看 PERSONAL_IP_TOPICS.md；平台草稿与排期以本页为准</el-tag>
+          </div>
+        </template>
+        <el-table :data="overview.personal" stripe style="width: 100%" empty-text="暂无个人 IP 平台数据">
+          <el-table-column label="平台" width="120">
+            <template #default="{ row }">
+              <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain">{{ row.platform_name }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="已发 / 审核中" width="130" align="center">
+            <template #default="{ row }">
+              <strong class="num-primary">{{ row.published_count }}</strong>
+              <span v-if="row.under_review_count" class="num-review"> / {{ row.under_review_count }} 审</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="最近一篇" min-width="260" show-overflow-tooltip>
+            <template #default="{ row }">
+              <template v-if="row.latest_published">
+                <el-tag v-if="row.latest_published.status === 'under_review'" size="small" type="warning" style="margin-right: 6px">审核中</el-tag>
+                <a
+                  v-if="row.latest_published.published_url"
+                  :href="row.latest_published.published_url"
+                  target="_blank"
+                  class="title-text"
+                >{{ row.latest_published.title || '（无标题）' }}</a>
+                <span v-else>{{ row.latest_published.title || '（无标题）' }}</span>
+                <div class="meta-time">{{ row.latest_published.published_at }}</div>
+              </template>
+              <span v-else class="text-muted">暂无发布记录</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="当前草稿" width="110" align="center">
+            <template #default="{ row }">
+              <el-button v-if="row.draft_count" link type="primary" @click="jumpToDrafts('personal', row.platform_type)">
+                {{ row.draft_count }} 篇
+              </el-button>
+              <span v-else class="text-muted">0</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="下一篇计划" min-width="220" show-overflow-tooltip>
+            <template #default="{ row }">
+              <template v-if="row.next_plan">
+                <span :class="['plan-time', { 'is-overdue': row.next_plan.overdue }]">
+                  {{ row.next_plan.planned_at }}
+                  <el-tag v-if="row.next_plan.status === 'scheduled'" size="small" type="success" style="margin-left: 4px">已预排期</el-tag>
+                  <el-tag v-if="row.next_plan.overdue" size="small" type="danger" style="margin-left: 4px">已过期</el-tag>
+                </span>
+                <div class="meta-sub">{{ row.next_plan.title }}</div>
+              </template>
+              <span v-else class="text-muted">未排期</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="140" align="center">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="jumpToHistory('personal', row.platform_type)">看已发</el-button>
+              <el-button link type="primary" size="small" @click="jumpToDrafts('personal', row.platform_type)">看草稿</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-card>
+    </template>
+
+    <!-- 2. 已发布记录视图 -->
+    <template v-else-if="activeTab === 'history'">
       <el-card class="filter-card">
         <div class="toolbar">
           <div class="left-filters">
             <el-select v-model="filterContentLine" placeholder="全部内容线" clearable style="width: 140px" @change="loadHistory">
               <el-option label="全部内容线" value="" />
               <el-option label="通用宣发" value="general" />
-              <el-option label="意枢素材" value="yishu" />
-              <el-option label="知枢素材" value="zhishu" />
               <el-option label="个人 IP" value="personal" />
             </el-select>
 
@@ -41,7 +175,8 @@
 
             <el-select v-model="filterStatus" placeholder="全部状态" clearable style="width: 130px" @change="loadHistory">
               <el-option label="全部状态" value="" />
-              <el-option label="发布成功" value="published" />
+              <el-option label="已发布" value="published" />
+              <el-option label="审核中" value="under_review" />
               <el-option label="已存草稿" value="draft" />
               <el-option label="发布中" value="publishing" />
               <el-option label="发布失败" value="failed" />
@@ -64,25 +199,14 @@
             <el-button type="primary" @click="loadHistory">查询</el-button>
             <el-button @click="resetFilters">重置</el-button>
           </div>
-
-          <div class="right-actions">
-            <el-button :icon="Refresh" circle @click="loadHistory" :loading="loading" title="刷新列表" />
-          </div>
         </div>
       </el-card>
 
-      <!-- 历史记录表格 -->
       <el-card class="table-card">
-        <el-table
-          v-loading="loading"
-          :data="historyList"
-          stripe
-          style="width: 100%"
-          empty-text="暂无发布记录"
-        >
+        <el-table v-loading="loading" :data="historyList" stripe style="width: 100%" empty-text="暂无发布记录">
           <el-table-column prop="id" label="ID" width="65" align="center" />
-          
-          <el-table-column label="平台" width="100" align="center">
+
+          <el-table-column label="平台" width="120" align="center">
             <template #default="{ row }">
               <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain">
                 {{ row.platform_name || platformMap[row.platform_type] || ('平台' + row.platform_type) }}
@@ -90,20 +214,10 @@
             </template>
           </el-table-column>
 
-          <el-table-column prop="account_name" label="账号" width="120" show-overflow-tooltip />
-
           <el-table-column label="内容线" width="100" align="center">
             <template #default="{ row }">
               <el-tag size="small" :type="getContentLineTag(row.content_line)">
                 {{ getContentLineLabel(row.content_line) }}
-              </el-tag>
-            </template>
-          </el-table-column>
-
-          <el-table-column label="形式" width="85" align="center">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.content_type === 'article' || row.content_type === 'note' ? 'warning' : 'info'">
-                {{ (row.content_type === 'article' || row.content_type === 'note') ? '图文' : '视频' }}
               </el-tag>
             </template>
           </el-table-column>
@@ -114,24 +228,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="附件" width="100" align="center">
-            <template #default="{ row }">
-              <div v-if="row.files && row.files.length" class="files-preview">
-                <el-image
-                  v-if="isImageFile(row.files[0])"
-                  :src="getImageUrl(row.files[0])"
-                  :preview-src-list="getImagePreviewList(row.files)"
-                  preview-teleported
-                  fit="cover"
-                  class="thumb-img"
-                />
-                <span v-else class="file-count">📎 {{ row.files.length }}个文件</span>
-              </div>
-              <span v-else class="text-muted">-</span>
-            </template>
-          </el-table-column>
-
-          <el-table-column label="状态" width="120" align="center">
+          <el-table-column label="状态" width="110" align="center">
             <template #default="{ row }">
               <el-tag :type="getStatusTag(row.status)">
                 {{ getStatusLabel(row.status) }}
@@ -142,44 +239,39 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="发布链接" width="100" align="center">
+          <el-table-column label="发布链接" width="90" align="center">
             <template #default="{ row }">
-              <el-link
-                v-if="row.published_url"
-                :href="row.published_url"
-                target="_blank"
-                type="primary"
-              >打开</el-link>
-              <span v-else style="color: #c0c4cc">—</span>
+              <el-link v-if="row.published_url" :href="row.published_url" target="_blank" type="primary">打开</el-link>
+              <span v-else class="text-muted">—</span>
             </template>
           </el-table-column>
 
-          <el-table-column prop="created_at" label="提交时间" width="170" align="center" />
+          <el-table-column label="发布/提交时间" width="170" align="center">
+            <template #default="{ row }">
+              {{ row.published_at || row.created_at }}
+            </template>
+          </el-table-column>
 
-          <el-table-column label="操作" width="270" align="center" fixed="right">
+          <el-table-column label="操作" width="220" align="center" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
                 <el-button
-                  v-if="row.status === 'failed'"
+                  v-if="row.status === 'failed' && canRetryPlatform(row.platform_type)"
                   link
                   type="warning"
                   size="small"
                   :icon="RefreshRight"
                   :loading="retryingId === row.id"
                   @click="handleRetry(row)"
-                >
-                  重试
-                </el-button>
+                >重试</el-button>
                 <el-button
-                  v-if="row.status === 'failed'"
+                  v-if="row.status === 'failed' && canRetryPlatform(row.platform_type)"
                   link
                   type="primary"
                   size="small"
                   :icon="Edit"
                   @click="loadIntoPublishCenter(row)"
-                >
-                  编辑重发
-                </el-button>
+                >编辑重发</el-button>
                 <el-button link type="primary" size="small" @click="showDetail(row)">详情</el-button>
                 <el-popconfirm title="确定要删除这条发布记录吗？" @confirm="handleDelete(row.id)">
                   <template #reference>
@@ -191,7 +283,6 @@
           </el-table-column>
         </el-table>
 
-        <!-- 分页组件 -->
         <div class="pagination-wrapper">
           <el-pagination
             v-model:current-page="currentPage"
@@ -206,61 +297,31 @@
       </el-card>
     </template>
 
-    <!-- 2. 草稿箱视图 -->
+    <!-- 3. 草稿与排期视图 -->
     <template v-else>
       <el-card class="table-card">
         <div class="drafts-toolbar">
           <div class="draft-tip-text">
-            <span>📝 当前草稿箱共有 <strong>{{ draftList.length }}</strong> 篇待发布草稿（已勾选 <strong>{{ selectedDraftIds.length }}</strong> 篇）。在平台后台手动发布后，可点击「确认完结」归档至发布记录。</span>
+            <span>当前共 <strong>{{ draftList.length }}</strong> 篇待发草稿/预排期（未排期置顶，过期标红；已发历史镜像已隐藏）。</span>
           </div>
           <div class="draft-toolbar-actions">
             <el-select v-model="draftContentLine" placeholder="全部内容线" clearable style="width: 130px" @change="loadDrafts">
               <el-option label="全部内容线" value="" />
               <el-option label="通用宣发" value="general" />
-              <el-option label="意枢素材" value="yishu" />
-              <el-option label="知枢素材" value="zhishu" />
               <el-option label="个人 IP" value="personal" />
             </el-select>
-            <el-button
-              type="success"
-              :icon="CircleCheck"
-              :disabled="!selectedDraftIds.length"
-              :loading="confirmingDrafts"
-              @click="handleConfirmDrafts(selectedDraftIds)"
-            >
-              批量确认完结 ({{ selectedDraftIds.length }})
-            </el-button>
-            <el-popconfirm
-              :title="`确定要删除已勾选的 ${selectedDraftIds.length} 篇草稿吗？`"
-              @confirm="handleBatchDeleteDrafts"
-            >
-              <template #reference>
-                <el-button
-                  type="danger"
-                  plain
-                  :icon="Delete"
-                  :disabled="!selectedDraftIds.length"
-                >
-                  批量删除 ({{ selectedDraftIds.length }})
-                </el-button>
-              </template>
-            </el-popconfirm>
-            <el-button :icon="Refresh" circle @click="loadDrafts" :loading="loadingDrafts" title="刷新草稿列表" />
+            <el-select v-model="draftPlatform" placeholder="全部平台" clearable style="width: 130px" @change="loadDrafts">
+              <el-option label="全部平台" :value="null" />
+              <el-option v-for="(name, type) in platformMap" :key="type" :label="name" :value="Number(type)" />
+            </el-select>
+            <el-button :icon="Refresh" circle :loading="loadingDrafts" title="刷新草稿列表" @click="loadDrafts" />
           </div>
         </div>
 
-        <el-table
-          v-loading="loadingDrafts"
-          :data="draftList"
-          stripe
-          style="width: 100%"
-          empty-text="草稿箱暂无待发布作品"
-          @selection-change="handleDraftSelectionChange"
-        >
-          <el-table-column type="selection" width="50" align="center" />
+        <el-table v-loading="loadingDrafts" :data="draftList" stripe style="width: 100%" empty-text="当前没有待发草稿">
           <el-table-column prop="id" label="ID" width="65" align="center" />
 
-          <el-table-column label="平台" width="100" align="center">
+          <el-table-column label="平台" width="110" align="center">
             <template #default="{ row }">
               <el-tag :type="getPlatformTagType(row.platform_type)" effect="plain">
                 {{ row.platform_name || platformMap[row.platform_type] || ('平台' + row.platform_type) }}
@@ -276,72 +337,49 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="内容线" width="100" align="center">
-            <template #default="{ row }">
-              <el-tag size="small" :type="getContentLineTag(row.content_line)">
-                {{ getContentLineLabel(row.content_line) }}
-              </el-tag>
-            </template>
-          </el-table-column>
-
-          <el-table-column label="形式" width="85" align="center">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.content_type === 'article' || row.content_type === 'note' ? 'warning' : 'info'">
-                {{ (row.content_type === 'article' || row.content_type === 'note') ? '图文' : '视频' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-
-          <el-table-column prop="title" label="草稿标题" min-width="280" show-overflow-tooltip>
+          <el-table-column prop="title" label="草稿标题" min-width="260" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="title-text" @click="showDraftDetail(row)">{{ row.title || '（未命名草稿）' }}</span>
+              <div v-if="row.external_ref" class="meta-sub">{{ row.external_ref }}</div>
             </template>
           </el-table-column>
 
-          <el-table-column label="配图" width="100" align="center">
+          <el-table-column label="状态" width="100" align="center">
             <template #default="{ row }">
-              <div v-if="row.files && row.files.length" class="files-preview">
-                <el-image
-                  v-if="isImageFile(row.files[0])"
-                  :src="getImageUrl(row.files[0])"
-                  :preview-src-list="getImagePreviewList(row.files)"
-                  preview-teleported
-                  fit="cover"
-                  class="thumb-img"
-                />
-                <span v-else class="file-count">📎 {{ row.files.length }}个文件</span>
-              </div>
-              <span v-else class="text-muted">-</span>
+              <el-tag size="small" :type="row.status === 'scheduled' ? 'success' : 'info'">
+                {{ row.status === 'scheduled' ? '已预排期' : '草稿' }}
+              </el-tag>
             </template>
           </el-table-column>
 
-          <el-table-column label="话题标签" min-width="160" show-overflow-tooltip>
+          <el-table-column label="计划发布时间" width="185" align="center">
             <template #default="{ row }">
-              <template v-if="row.tags && row.tags.length">
-                <el-tag v-for="tag in row.tags.slice(0, 3)" :key="tag" size="small" style="margin-right: 4px;">
-                  #{{ tag }}
-                </el-tag>
-                <span v-if="row.tags.length > 3" class="text-muted">+{{ row.tags.length - 3 }}</span>
+              <template v-if="row.planned_at">
+                <span :class="['plan-time', { 'is-overdue': isOverdue(row.planned_at) }]">
+                  {{ row.planned_at }}
+                </span>
+                <el-tag v-if="isOverdue(row.planned_at)" size="small" type="danger" style="margin-left: 4px">已过期</el-tag>
               </template>
-              <span v-else class="text-muted">-</span>
+              <el-tag v-else size="small" type="warning" effect="plain">待排期</el-tag>
             </template>
           </el-table-column>
 
-          <el-table-column prop="updated_at" label="最后保存时间" width="170" align="center" />
+          <el-table-column prop="updated_at" label="更新时间" width="165" align="center" />
 
-          <el-table-column label="操作" width="220" align="center" fixed="right">
+          <el-table-column label="操作" width="230" align="center" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
+                <el-button link type="primary" size="small" @click="openPlanDialog(row)">改期</el-button>
                 <el-button
+                  v-if="row.content_line === 'personal'"
+                  link
                   type="success"
                   size="small"
-                  plain
-                  :icon="CircleCheck"
-                  :loading="confirmingDrafts"
-                  @click="handleConfirmDrafts([row.id])"
-                >
-                  确认完结
-                </el-button>
+                  @click="openCompleteDialog(row)"
+                >标记已发</el-button>
+                <el-tooltip v-else content="通用宣发请用 publish_episode.py --record-published 完结，防绕过飞书台账" placement="top">
+                  <el-button link type="info" size="small" disabled>命令行完结</el-button>
+                </el-tooltip>
                 <el-button link type="primary" size="small" @click="showDraftDetail(row)">详情</el-button>
                 <el-popconfirm title="确定要删除此草稿吗？" @confirm="handleDeleteDraft(row.id)">
                   <template #reference>
@@ -355,42 +393,98 @@
       </el-card>
     </template>
 
+    <!-- 改期弹窗 -->
+    <el-dialog v-model="planDialogVisible" title="设置计划发布时间" width="460px">
+      <el-form label-width="100px">
+        <el-form-item label="草稿标题">
+          <span>{{ editingDraft?.title }}</span>
+        </el-form-item>
+        <el-form-item label="排期状态">
+          <el-radio-group v-model="planForm.status">
+            <el-radio label="draft">草稿（本地提醒）</el-radio>
+            <el-radio label="scheduled">已预排期（平台云端定时）</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="计划时间">
+          <el-date-picker
+            v-model="planForm.planned_at"
+            type="datetime"
+            value-format="YYYY-MM-DD HH:mm"
+            format="YYYY-MM-DD HH:mm"
+            placeholder="选择计划发布时间（留空则待排期）"
+            style="width: 100%"
+            clearable
+          />
+        </el-form-item>
+        <el-form-item label="位置/备注">
+          <el-input v-model="planForm.external_ref" placeholder="如 appmsgid=100001330 / 贴图目录" clearable />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="planDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="savingPlan" @click="submitPlan">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 个人 IP 标记已发弹窗 -->
+    <el-dialog v-model="completeDialogVisible" title="标记个人 IP 草稿已发布" width="480px">
+      <el-form label-width="95px">
+        <el-form-item label="草稿标题">
+          <span>{{ completingDraft?.title }}</span>
+        </el-form-item>
+        <el-form-item label="发布状态">
+          <el-radio-group v-model="completeForm.status">
+            <el-radio label="published">已发布</el-radio>
+            <el-radio label="under_review">审核中</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="公开链接">
+          <el-input v-model="completeForm.published_url" placeholder="选填，审核中可留空" clearable />
+        </el-form-item>
+        <el-form-item label="发布时间">
+          <el-date-picker
+            v-model="completeForm.published_at"
+            type="datetime"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            format="YYYY-MM-DD HH:mm:ss"
+            placeholder="留空默认当前时间"
+            style="width: 100%"
+            clearable
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="completeDialogVisible = false">取消</el-button>
+        <el-button type="success" :loading="confirmingDrafts" @click="submitComplete">确认完结</el-button>
+      </template>
+    </el-dialog>
+
     <!-- 详情抽屉 -->
-    <el-drawer
-      v-model="detailVisible"
-      title="发布记录详情"
-      size="500px"
-      direction="rtl"
-    >
+    <el-drawer v-model="detailVisible" title="记录详情" size="500px" direction="rtl">
       <div v-if="currentDetail" class="detail-container">
         <el-descriptions :column="1" border>
-          <el-descriptions-item label="记录 ID">{{ currentDetail.id }}</el-descriptions-item>
-          <el-descriptions-item label="发布平台">
+          <el-descriptions-item label="ID">{{ currentDetail.id }}</el-descriptions-item>
+          <el-descriptions-item label="平台">
             <el-tag :type="getPlatformTagType(currentDetail.platform_type)" size="small">
-              {{ currentDetail.platform_name }}
+              {{ currentDetail.platform_name || platformMap[currentDetail.platform_type] }}
             </el-tag>
           </el-descriptions-item>
-          <el-descriptions-item label="发布账号">{{ currentDetail.account_name }}</el-descriptions-item>
-          <el-descriptions-item label="内容形式">
-            {{ (currentDetail.content_type === 'article' || currentDetail.content_type === 'note') ? '图文内容' : '视频' }}
-          </el-descriptions-item>
-          <el-descriptions-item label="发布状态">
+          <el-descriptions-item label="内容线">{{ getContentLineLabel(currentDetail.content_line) }}</el-descriptions-item>
+          <el-descriptions-item label="状态">
             <el-tag :type="getStatusTag(currentDetail.status)">
               {{ getStatusLabel(currentDetail.status) }}
             </el-tag>
           </el-descriptions-item>
+          <el-descriptions-item v-if="currentDetail.planned_at" label="计划时间">{{ currentDetail.planned_at }}</el-descriptions-item>
+          <el-descriptions-item v-if="currentDetail.external_ref" label="位置/备注">{{ currentDetail.external_ref }}</el-descriptions-item>
           <el-descriptions-item v-if="currentDetail.published_url" label="发布链接">
-            <el-link :href="currentDetail.published_url" target="_blank" type="primary">
-              {{ currentDetail.published_url }}
-            </el-link>
+            <el-link :href="currentDetail.published_url" target="_blank" type="primary">{{ currentDetail.published_url }}</el-link>
           </el-descriptions-item>
           <el-descriptions-item v-if="currentDetail.error_msg" label="错误信息">
             <span class="error-text">{{ currentDetail.error_msg }}</span>
           </el-descriptions-item>
-          <el-descriptions-item label="提交时间">{{ currentDetail.created_at }}</el-descriptions-item>
-          <el-descriptions-item v-if="currentDetail.published_at" label="完成时间">
-            {{ currentDetail.published_at }}
-          </el-descriptions-item>
+          <el-descriptions-item label="提交/更新">{{ currentDetail.updated_at || currentDetail.created_at }}</el-descriptions-item>
+          <el-descriptions-item v-if="currentDetail.published_at" label="发布时间">{{ currentDetail.published_at }}</el-descriptions-item>
         </el-descriptions>
 
         <div class="content-detail-section">
@@ -404,51 +498,6 @@
           <div v-if="currentDetail.tags && currentDetail.tags.length" class="tags-group">
             <el-tag v-for="tag in currentDetail.tags" :key="tag" size="small" class="tag-item">#{{ tag }}</el-tag>
           </div>
-
-          <h4 v-if="currentDetail.files && currentDetail.files.length">包含素材 ({{ currentDetail.files.length }})</h4>
-          <div v-if="currentDetail.files && currentDetail.files.length" class="files-grid">
-            <div v-for="(file, idx) in currentDetail.files" :key="idx" class="file-item">
-              <el-image
-                v-if="isImageFile(file)"
-                :src="getImageUrl(file)"
-                :preview-src-list="getImagePreviewList(currentDetail.files)"
-                preview-teleported
-                fit="cover"
-                class="grid-img"
-              />
-              <div v-else class="video-file-tag">🎥 {{ getFileName(file) }}</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 失败记录或草稿快捷操作底栏 -->
-        <div v-if="currentDetail.is_draft" class="drawer-action-footer">
-          <el-button
-            type="success"
-            :icon="CircleCheck"
-            :loading="confirmingDrafts"
-            @click="handleConfirmDrafts([currentDetail.id], true)"
-          >
-            确认完结（转入发布记录）
-          </el-button>
-        </div>
-        <div v-else-if="currentDetail.status === 'failed'" class="drawer-action-footer">
-          <el-button
-            type="warning"
-            :icon="RefreshRight"
-            :loading="retryingId === currentDetail.id"
-            @click="handleRetry(currentDetail)"
-          >
-            立即重试发布
-          </el-button>
-          <el-button
-            type="primary"
-            plain
-            :icon="Edit"
-            @click="loadIntoPublishCenter(currentDetail)"
-          >
-            载入到发布中心修改
-          </el-button>
         </div>
       </div>
     </el-drawer>
@@ -458,18 +507,24 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Search, Refresh, Warning, RefreshRight, Edit, List, FolderOpened, CircleCheck, Delete } from '@element-plus/icons-vue'
+import { Search, Refresh, Warning, RefreshRight, Edit, List, FolderOpened, DataBoard } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { http } from '@/utils/request'
 
 const router = useRouter()
 const retryingId = ref(null)
 
-const activeTab = ref('history')
+const activeTab = ref('overview')
+const lastUpdated = ref('')
+const refreshingAll = ref(false)
+
+const loadingOverview = ref(false)
+const overview = ref({ general: [], personal: [], server_time: '' })
+
 const draftList = ref([])
 const draftContentLine = ref('')
+const draftPlatform = ref(null)
 const loadingDrafts = ref(false)
-const selectedDraftIds = ref([])
 const confirmingDrafts = ref(false)
 
 const loading = ref(false)
@@ -485,6 +540,15 @@ const searchKeyword = ref('')
 const detailVisible = ref(false)
 const currentDetail = ref(null)
 
+const planDialogVisible = ref(false)
+const editingDraft = ref(null)
+const savingPlan = ref(false)
+const planForm = ref({ status: 'draft', planned_at: '', external_ref: '' })
+
+const completeDialogVisible = ref(false)
+const completingDraft = ref(null)
+const completeForm = ref({ status: 'published', published_url: '', published_at: '' })
+
 const platformMap = {
   1: '小红书',
   2: '视频号',
@@ -493,33 +557,24 @@ const platformMap = {
   5: '百家号',
   6: 'B站',
   7: '今日头条',
-  8: '搜狐',
+  8: '搜狐号',
   9: '知乎',
   10: '百度贴吧',
   11: '微博',
   12: '微信公众号',
   13: '网易号',
   14: '大鱼号',
-  15: '企鹅号'
+  15: '企鹅号',
+  16: 'X'
 }
+
+const canRetryPlatform = (type) => Number(type) >= 1 && Number(type) <= 15
 
 const getPlatformTagType = (type) => {
   const map = {
-    1: 'danger',   // 小红书 红色
-    2: 'success',  // 视频号 绿色
-    3: '',         // 抖音
-    4: 'warning',  // 快手 橙色
-    5: 'primary',  // 百家号 蓝色
-    6: 'warning',  // B站
-    7: 'danger',   // 头条
-    8: 'info',     // 搜狐
-    9: 'primary',  // 知乎
-    10: 'warning', // 百度贴吧
-    11: 'danger',  // 微博
-    12: 'success', // 微信公众号
-    13: 'danger',  // 网易号
-    14: 'warning', // 大鱼号
-    15: 'primary', // 企鹅号
+    1: 'danger', 2: 'success', 3: '', 4: 'warning', 5: 'primary',
+    6: 'warning', 7: 'danger', 8: 'info', 9: 'primary', 10: 'warning',
+    11: 'danger', 12: 'success', 13: 'danger', 14: 'warning', 15: 'primary', 16: 'info'
   }
   return map[type] || 'info'
 }
@@ -527,26 +582,20 @@ const getPlatformTagType = (type) => {
 const getContentLineLabel = (line) => {
   switch (line) {
     case 'personal': return '个人 IP'
-    case 'yishu': return '意枢素材'
-    case 'zhishu': return '知枢素材'
+    case 'yishu': return '通用·意枢'
+    case 'zhishu': return '通用·知枢'
     default: return '通用宣发'
   }
 }
 
-const getContentLineTag = (line) => {
-  switch (line) {
-    case 'personal': return 'success'
-    case 'yishu':
-    case 'zhishu': return 'warning'
-    default: return 'info'
-  }
-}
+const getContentLineTag = (line) => (line === 'personal' ? 'success' : 'info')
 
 const getStatusTag = (status) => {
   switch (status) {
     case 'published':
-    case 'success': return 'success'
-    case 'draft': return 'success'
+    case 'success':
+    case 'scheduled': return 'success'
+    case 'under_review': return 'warning'
     case 'failed': return 'danger'
     case 'publishing': return 'primary'
     case 'preview': return 'warning'
@@ -557,8 +606,10 @@ const getStatusTag = (status) => {
 const getStatusLabel = (status) => {
   switch (status) {
     case 'published':
-    case 'success': return '发布成功'
-    case 'draft': return '已存草稿'
+    case 'success': return '已发布'
+    case 'under_review': return '审核中'
+    case 'scheduled': return '已预排期'
+    case 'draft': return '草稿'
     case 'failed': return '发布失败'
     case 'publishing': return '发布中...'
     case 'preview': return '仅预览'
@@ -566,52 +617,34 @@ const getStatusLabel = (status) => {
   }
 }
 
-const extractFilePath = (file) => {
-  if (!file) return ''
-  if (typeof file === 'string') return file
-  return file.filename || file.path || file.name || ''
+const nowMinuteStr = () => {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-const isImageFile = (file) => {
-  const pathStr = extractFilePath(file)
-  if (!pathStr) return false
-  const lower = String(pathStr).toLowerCase()
-  return lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.webp') || lower.endsWith('.gif')
+const isOverdue = (plannedAt) => {
+  if (!plannedAt) return false
+  return String(plannedAt).slice(0, 16) < nowMinuteStr()
 }
 
-const getFileName = (path) => {
-  const pathStr = extractFilePath(path)
-  if (!pathStr) return ''
-  return String(pathStr).split('/').pop().split('\\').pop()
+const markUpdated = () => {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  lastUpdated.value = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
-const getImageUrl = (path) => {
-  const filename = getFileName(path)
-  if (!filename) return ''
-  return `/api/getFile?filename=${encodeURIComponent(filename)}`
-}
-
-const getImagePreviewList = (files) => {
-  if (!files || !files.length) return []
-  return files.filter(f => isImageFile(f)).map(f => getImageUrl(f))
-}
-
-let pollTimer = null
-
-const checkAndStartPoll = () => {
-  const hasPublishing = historyList.value.some(item => item.status === 'publishing')
-  if (hasPublishing && !pollTimer) {
-    pollTimer = setInterval(async () => {
-      await loadHistory(false)
-      const stillPublishing = historyList.value.some(item => item.status === 'publishing')
-      if (!stillPublishing && pollTimer) {
-        clearInterval(pollTimer)
-        pollTimer = null
-      }
-    }, 3000)
-  } else if (!hasPublishing && pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
+const loadOverview = async (showLoading = true) => {
+  if (showLoading) loadingOverview.value = true
+  try {
+    const res = await http.get('/getLedgerOverview')
+    if (res && res.code === 200 && res.data) {
+      overview.value = res.data
+    }
+  } catch (err) {
+    console.error('加载台账总览异常:', err)
+  } finally {
+    if (showLoading) loadingOverview.value = false
   }
 }
 
@@ -627,16 +660,65 @@ const loadHistory = async (showLoading = true) => {
       keyword: searchKeyword.value || undefined
     }
     const res = await http.get('/getPublishHistory', params)
-    if (res.code === 200 && res.data) {
+    if (res && res.code === 200 && res.data) {
       historyList.value = res.data.list || []
       total.value = res.data.total || 0
-      checkAndStartPoll()
     }
   } catch (err) {
-    console.error('加载发布历史异常:', err)
+    console.error('加载发布记录异常:', err)
   } finally {
     if (showLoading) loading.value = false
   }
+}
+
+const loadDrafts = async (showLoading = true) => {
+  if (showLoading) loadingDrafts.value = true
+  try {
+    const params = {
+      contentLine: draftContentLine.value || undefined,
+      platform: draftPlatform.value || undefined
+    }
+    const res = await http.get('/getDrafts', params)
+    if (res && res.code === 200) {
+      draftList.value = res.data || []
+    }
+  } catch (err) {
+    console.error('加载草稿列表异常:', err)
+  } finally {
+    if (showLoading) loadingDrafts.value = false
+  }
+}
+
+const refreshAll = async (showLoading = false) => {
+  if (showLoading) refreshingAll.value = true
+  try {
+    await Promise.all([loadOverview(showLoading), loadHistory(showLoading), loadDrafts(showLoading)])
+    markUpdated()
+  } finally {
+    if (showLoading) refreshingAll.value = false
+  }
+}
+
+const handleTabChange = () => {
+  if (activeTab.value === 'overview') loadOverview(false)
+  if (activeTab.value === 'history') loadHistory(false)
+  if (activeTab.value === 'drafts') loadDrafts(false)
+}
+
+const jumpToHistory = (line, platformType) => {
+  filterContentLine.value = line
+  filterPlatform.value = platformType
+  filterStatus.value = ''
+  currentPage.value = 1
+  activeTab.value = 'history'
+  loadHistory()
+}
+
+const jumpToDrafts = (line, platformType) => {
+  draftContentLine.value = line
+  draftPlatform.value = platformType
+  activeTab.value = 'drafts'
+  loadDrafts()
 }
 
 const resetFilters = () => {
@@ -653,17 +735,100 @@ const showDetail = (row) => {
   detailVisible.value = true
 }
 
+const showDraftDetail = (row) => {
+  currentDetail.value = { ...row, content: row.body || row.content, is_draft: true }
+  detailVisible.value = true
+}
+
+const openPlanDialog = (row) => {
+  editingDraft.value = row
+  planForm.value = {
+    status: row.status === 'scheduled' ? 'scheduled' : 'draft',
+    planned_at: row.planned_at || '',
+    external_ref: row.external_ref || ''
+  }
+  planDialogVisible.value = true
+}
+
+const submitPlan = async () => {
+  if (!editingDraft.value) return
+  savingPlan.value = true
+  try {
+    const res = await http.post('/updateDraftPlan', {
+      id: editingDraft.value.id,
+      status: planForm.value.status,
+      planned_at: planForm.value.planned_at || '',
+      external_ref: planForm.value.external_ref || ''
+    })
+    if (res && res.code === 200) {
+      ElMessage.success('排期已更新')
+      planDialogVisible.value = false
+      await refreshAll(false)
+    } else {
+      ElMessage.error(res?.msg || '更新排期失败')
+    }
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.msg || '更新排期失败')
+  } finally {
+    savingPlan.value = false
+  }
+}
+
+const openCompleteDialog = (row) => {
+  completingDraft.value = row
+  completeForm.value = { status: 'published', published_url: '', published_at: '' }
+  completeDialogVisible.value = true
+}
+
+const submitComplete = async () => {
+  if (!completingDraft.value) return
+  confirmingDrafts.value = true
+  try {
+    const res = await http.post('/confirmDrafts', {
+      id: completingDraft.value.id,
+      status: completeForm.value.status,
+      published_url: completeForm.value.published_url || '',
+      published_at: completeForm.value.published_at || ''
+    })
+    if (res && res.code === 200) {
+      ElMessage.success(res.msg || '已更新发布台账')
+      completeDialogVisible.value = false
+      await refreshAll(false)
+    } else {
+      ElMessage.error(res?.msg || '标记失败')
+    }
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.msg || '标记失败')
+  } finally {
+    confirmingDrafts.value = false
+  }
+}
+
 const handleDelete = async (id) => {
   try {
     const res = await http.post('/deletePublishHistory', { id })
     if (res.code === 200) {
       ElMessage.success('删除成功')
-      loadHistory()
+      await refreshAll(false)
     } else {
       ElMessage.error(res.msg || '删除失败')
     }
-  } catch (err) {
+  } catch {
     ElMessage.error('删除异常')
+  }
+}
+
+const handleDeleteDraft = async (id) => {
+  try {
+    const res = await http.post('/deleteDraft', { id })
+    if (res && res.code === 200) {
+      ElMessage.success('草稿已删除')
+      await refreshAll(false)
+    } else {
+      ElMessage.error(res?.msg || '删除草稿失败')
+    }
+  } catch {
+    ElMessage.error('删除草稿失败')
   }
 }
 
@@ -674,18 +839,11 @@ const handleRetry = async (row) => {
     const res = await http.post('/retryPublish', { id: row.id })
     if (res && res.code === 200) {
       ElMessage.success('已发起重试，后台正在自动执行...')
-      row.status = 'publishing'
-      row.error_msg = null
-      if (currentDetail.value && currentDetail.value.id === row.id) {
-        currentDetail.value.status = 'publishing'
-        currentDetail.value.error_msg = null
-      }
-      checkAndStartPoll()
+      await refreshAll(false)
     } else {
       ElMessage.error(res?.msg || '发起重试失败')
     }
   } catch (err) {
-    console.error('发起重试异常:', err)
     ElMessage.error(err?.response?.data?.msg || '发起重试失败')
   } finally {
     retryingId.value = null
@@ -703,106 +861,38 @@ const loadIntoPublishCenter = (row) => {
       tags: row.tags || [],
       files: row.files || []
     }))
-    ElMessage.info('正在载入到发布中心...')
     router.push('/publish-center')
-  } catch (e) {
-    console.error(e)
+  } catch {
     ElMessage.error('载入发布中心失败')
   }
 }
 
-// ----------------- 草稿箱相关逻辑 -----------------
-const handleDraftSelectionChange = (selection) => {
-  selectedDraftIds.value = (selection || []).map(item => item.id)
-}
+let autoRefreshTimer = null
+const canAutoPoll = () => (
+  document.visibilityState === 'visible' &&
+  !planDialogVisible.value &&
+  !completeDialogVisible.value &&
+  !detailVisible.value
+)
 
-const loadDrafts = async (showLoading = true) => {
-  if (showLoading) loadingDrafts.value = true
-  try {
-    const params = draftContentLine.value ? { contentLine: draftContentLine.value } : undefined
-    const res = await http.get('/getDrafts', params)
-    if (res && res.code === 200) {
-      draftList.value = res.data || []
-      selectedDraftIds.value = []
-    }
-  } catch (err) {
-    console.error('加载草稿列表异常:', err)
-  } finally {
-    if (showLoading) loadingDrafts.value = false
-  }
-}
-
-const showDraftDetail = (row) => {
-  currentDetail.value = {
-    ...row,
-    content: row.body || row.content,
-    is_draft: true
-  }
-  detailVisible.value = true
-}
-
-const handleConfirmDrafts = async (ids, closeDrawer = false) => {
-  const validIds = (ids || []).filter(Boolean)
-  if (!validIds.length) return
-  confirmingDrafts.value = true
-  try {
-    const res = await http.post('/confirmDrafts', { ids: validIds })
-    if (res && res.code === 200) {
-      ElMessage.success(res.msg || `已确认完结 ${validIds.length} 篇草稿并归档至发布记录`)
-      if (closeDrawer) detailVisible.value = false
-      await Promise.all([loadDrafts(false), loadHistory(false)])
-    } else {
-      ElMessage.error(res?.msg || '确认完结失败')
-    }
-  } catch (e) {
-    console.error('确认草稿完结异常:', e)
-    ElMessage.error('确认完结失败')
-  } finally {
-    confirmingDrafts.value = false
-  }
-}
-
-const handleDeleteDraft = async (id) => {
-  try {
-    const res = await http.post('/deleteDraft', { id })
-    if (res && res.code === 200) {
-      ElMessage.success('草稿已删除')
-      loadDrafts(false)
-    } else {
-      ElMessage.error(res?.msg || '删除草稿失败')
-    }
-  } catch (e) {
-    console.error('删除草稿异常:', e)
-    ElMessage.error('删除草稿失败')
-  }
-}
-
-const handleBatchDeleteDrafts = async () => {
-  if (!selectedDraftIds.value.length) return
-  try {
-    const res = await http.post('/deleteDraft', { ids: selectedDraftIds.value })
-    if (res && res.code === 200) {
-      ElMessage.success(res.msg || '批量删除草稿成功')
-      loadDrafts(false)
-    } else {
-      ElMessage.error(res?.msg || '批量删除草稿失败')
-    }
-  } catch (e) {
-    console.error('批量删除草稿异常:', e)
-    ElMessage.error('批量删除草稿失败')
-  }
+const onVisibilityChange = () => {
+  if (canAutoPoll()) refreshAll(false)
 }
 
 onMounted(() => {
-  loadHistory()
-  loadDrafts()
+  refreshAll(true)
+  autoRefreshTimer = setInterval(() => {
+    if (canAutoPoll()) refreshAll(false)
+  }, 15000)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
 onUnmounted(() => {
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
+  if (autoRefreshTimer) {
+    clearInterval(autoRefreshTimer)
+    autoRefreshTimer = null
   }
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>
 
@@ -815,10 +905,12 @@ onUnmounted(() => {
     justify-content: space-between;
     align-items: center;
     margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 12px;
 
     .header-left {
       h1 {
-        margin: 0 0 8px 0;
+        margin: 0 0 6px 0;
         font-size: 24px;
         font-weight: 600;
         color: #303133;
@@ -826,9 +918,61 @@ onUnmounted(() => {
 
       .subtitle {
         margin: 0;
-        font-size: 14px;
+        font-size: 13px;
         color: #909399;
       }
+
+      .last-updated {
+        color: #67c23a;
+      }
+    }
+
+    .header-right-nav {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+  }
+
+  .overview-card {
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .section-title {
+      font-weight: 600;
+      font-size: 15px;
+      color: #303133;
+    }
+  }
+
+  .num-primary {
+    font-size: 16px;
+    color: #303133;
+  }
+
+  .num-review {
+    font-size: 12px;
+    color: #e6a23c;
+  }
+
+  .meta-time, .meta-sub {
+    font-size: 12px;
+    color: #909399;
+    margin-top: 2px;
+  }
+
+  .plan-time {
+    font-weight: 500;
+    color: #409EFF;
+
+    &.is-overdue {
+      color: #F56C6C;
+      font-weight: 600;
     }
   }
 
@@ -843,7 +987,7 @@ onUnmounted(() => {
     flex-wrap: wrap;
 
     .draft-tip-text {
-      font-size: 14px;
+      font-size: 13px;
       color: #606266;
       strong {
         color: #e6a23c;
@@ -859,7 +1003,7 @@ onUnmounted(() => {
   }
 
   .filter-card {
-    margin-bottom: 20px;
+    margin-bottom: 16px;
 
     .toolbar {
       display: flex;
@@ -868,7 +1012,7 @@ onUnmounted(() => {
 
       .left-filters {
         display: flex;
-        gap: 12px;
+        gap: 10px;
         align-items: center;
         flex-wrap: wrap;
       }
@@ -880,29 +1024,16 @@ onUnmounted(() => {
       color: #409EFF;
       cursor: pointer;
       font-weight: 500;
+      text-decoration: none;
       &:hover {
         text-decoration: underline;
       }
-    }
-
-    .thumb-img {
-      width: 48px;
-      height: 48px;
-      border-radius: 4px;
-      border: 1px solid #EBEEF5;
-      display: block;
-    }
-
-    .file-count {
-      font-size: 13px;
-      color: #606266;
     }
 
     .error-tip-icon {
       color: #F56C6C;
       margin-left: 4px;
       vertical-align: middle;
-      cursor: pointer;
     }
 
     .row-actions {
@@ -911,12 +1042,6 @@ onUnmounted(() => {
       justify-content: center;
       gap: 6px;
       white-space: nowrap;
-
-      .el-button {
-        margin: 0;
-        padding: 0 4px;
-        font-size: 13px;
-      }
     }
 
     .pagination-wrapper {
@@ -926,16 +1051,18 @@ onUnmounted(() => {
     }
   }
 
+  .text-muted {
+    color: #c0c4cc;
+  }
+
   .detail-container {
     .content-detail-section {
       margin-top: 20px;
-
       h4 {
         margin: 14px 0 6px 0;
         font-size: 15px;
         color: #303133;
       }
-
       .detail-box {
         background: #F8F9FA;
         border-radius: 6px;
@@ -947,55 +1074,10 @@ onUnmounted(() => {
         white-space: pre-wrap;
         word-break: break-all;
       }
-
-      .title-box {
-        font-weight: 600;
-      }
-
-      .tags-group {
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-
-      .files-grid {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 10px;
-        margin-top: 8px;
-
-        .grid-img {
-          width: 100%;
-          height: 110px;
-          border-radius: 4px;
-          border: 1px solid #DCDFE6;
-        }
-
-        .video-file-tag {
-          font-size: 12px;
-          color: #606266;
-          background: #f4f4f5;
-          padding: 8px;
-          border-radius: 4px;
-          grid-column: span 3;
-          word-break: break-all;
-        }
-      }
+      .title-box { font-weight: 600; }
+      .tags-group { display: flex; gap: 8px; flex-wrap: wrap; }
     }
-
-    .drawer-action-footer {
-      display: flex;
-      justify-content: flex-end;
-      gap: 12px;
-      margin-top: 24px;
-      padding-top: 16px;
-      border-top: 1px solid #ebeef5;
-    }
-
-    .error-text {
-      color: #F56C6C;
-      font-size: 13px;
-    }
+    .error-text { color: #F56C6C; font-size: 13px; }
   }
 }
 </style>

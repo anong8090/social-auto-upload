@@ -406,12 +406,17 @@ def record_episode_published(
     ledger_date: str = "",
     ledger_note: str = "",
     skip_ledger: bool = False,
+    under_review: bool = False,
     force: bool = False,
     sync_draft_fn: Optional[Callable[..., None]] = None,
     ledger_writer: Callable[..., Dict[str, Any]] = write_and_verify_feishu_ledger,
 ) -> Dict[str, Any]:
-    """一键完结 Ego 已发稿件：前置全量校验 -> 飞书台账写入回读 -> 本地库写入回读。"""
-    clean_url = validate_public_episode_url(ptype, url)
+    """一键完结 Ego 已发稿件：前置全量校验 -> 飞书台账写入回读 -> 本地库写入回读。
+
+    under_review=True 时允许暂未拿到公开链接，记为 status='under_review'，
+    跳过飞书公开链接槽位写入，待审核通过补 --url 后再升级为 published。
+    """
+    clean_url = validate_public_episode_url(ptype, url) if (url.strip() or not under_review) else ""
     if ptype == 10 and not tieba_kw.strip():
         raise ValueError("百度贴吧完结回填必须通过 --tieba-kw 指定吧名（如：建筑）")
     if ledger_note and ("http://" in ledger_note or "https://" in ledger_note):
@@ -425,7 +430,8 @@ def record_episode_published(
     base_name = preflight.PLATFORM_NAMES.get(ptype, f"平台{ptype}")
     platform_label = f"{base_name}·{tieba_kw.strip()}" if (ptype == 10 and tieba_kw.strip()) else base_name
     clean_body, _ = strip_inline_markers_with_hints(body)
-    item_id = _item_id_from_url(ptype, clean_url)
+    item_id = _item_id_from_url(ptype, clean_url) if clean_url else ""
+    target_status = publish_record.STATUS_UNDER_REVIEW if under_review else publish_record.STATUS_PUBLISHED
 
     existing = _find_episode_record_for_update(db_path, episode, ptype, tieba_kw.strip(), content_line)
     preserved_published_at = ""
@@ -453,7 +459,7 @@ def record_episode_published(
 
     # 先写远端飞书台账并回读校验，成功后才落本地 SQLite，避免台账满槽/鉴权失败时本地多出孤儿已发记录
     ledger_outcome: Optional[Dict[str, Any]] = None
-    if not skip_ledger:
+    if not skip_ledger and not under_review:
         ledger_outcome = ledger_writer(
             ledger_date=eff_date,
             episode=str(episode).strip(),
@@ -497,9 +503,9 @@ def record_episode_published(
     publish_record.finish_record(
         db_path,
         history_id,
-        publish_record.STATUS_PUBLISHED,
-        published_url=clean_url,
-        platform_item_id=item_id,
+        target_status,
+        published_url=clean_url or None,
+        platform_item_id=item_id or None,
         error_msg=None,
         screenshot_dir="logs/screenshots",
     )
@@ -520,9 +526,8 @@ def record_episode_published(
         ).fetchone()
     if (
         not saved
-        or saved["status"] != publish_record.STATUS_PUBLISHED
-        or saved["published_url"] != clean_url
-        or not saved["published_at"]
+        or saved["status"] != target_status
+        or (not under_review and (saved["published_url"] != clean_url or not saved["published_at"]))
     ):
         raise RuntimeError(f"本地 publish_history 回读校验未通过 (id={history_id})")
 
@@ -538,8 +543,9 @@ def record_episode_published(
         "episode": str(episode).strip(),
         "platform_type": ptype,
         "platform_name": platform_label,
+        "status": target_status,
         "published_url": clean_url,
-        "published_at": str(saved["published_at"]),
+        "published_at": str(saved["published_at"] or ""),
         "ledger": ledger_outcome,
     }
 
@@ -566,8 +572,9 @@ def run_record_published_cli(
     if ptype in forbidden_platforms:
         print(f"❌ 主线平台硬拦截：{forbidden_platforms[ptype]}", file=sys.stderr)
         return 2
-    if not str(args.url or "").strip():
-        print("❌ --record-published 必须提供 --url <公开链接>", file=sys.stderr)
+    under_review = bool(getattr(args, "under_review", False))
+    if not under_review and not str(args.url or "").strip():
+        print("❌ --record-published 必须提供 --url <公开链接>（审核中暂未出链接请加 --under-review）", file=sys.stderr)
         return 2
     platform_title = (
         assets["short_title"]
@@ -594,6 +601,7 @@ def run_record_published_cli(
             ledger_date=args.ledger_date,
             ledger_note=args.ledger_note,
             skip_ledger=args.no_ledger,
+            under_review=under_review,
             force=bool(getattr(args, "force", False)),
             sync_draft_fn=sync_draft_fn,
         )
@@ -604,12 +612,14 @@ def run_record_published_cli(
         print(f"❌ 完结回填失败: {exc}", file=sys.stderr)
         return 1
     ledger_info = done.get("ledger")
-    ledger_msg = (
-        f"；飞书台账已写入并回读核验（槽位 {ledger_info['slot']}，当日共 {ledger_info['url_slot_count']} 链接）"
-        if ledger_info else "；已跳过飞书台账（--no-ledger）"
-    )
+    if under_review:
+        ledger_msg = "；审核中暂未写飞书公开链接槽位"
+    elif ledger_info:
+        ledger_msg = f"；飞书台账已写入并回读核验（槽位 {ledger_info['slot']}，当日共 {ledger_info['url_slot_count']} 链接）"
+    else:
+        ledger_msg = "；已跳过飞书台账（--no-ledger）"
     print(
-        f"✅ 第 {done['episode']} 期 {done['platform_name']} 已完结入库 "
+        f"✅ 第 {done['episode']} 期 {done['platform_name']} 已登记为 {done['status']} "
         f"(id={done['history_id']}, published_at={done['published_at']}){ledger_msg}"
     )
     return 0

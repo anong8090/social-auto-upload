@@ -105,6 +105,10 @@ CREATE TABLE IF NOT EXISTS publish_drafts (
     status TEXT DEFAULT 'draft',
     completion_note TEXT,
     synced_platforms TEXT,
+    content_line TEXT,
+    draft_key TEXT,
+    planned_at TEXT,
+    external_ref TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 )
@@ -174,10 +178,11 @@ conn.close()
 # 归一历史状态值（'1'/'success' -> published 等）
 try:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from myUtils.publish_record import ensure_publish_history_schema
+    from myUtils.publish_record import ensure_publish_history_schema, ensure_publish_drafts_schema
 
     changes = ensure_publish_history_schema(Path(db_file))
-    if changes:
-        print(f"🔧 已归一发布状态 {len(changes)} 处")
+    draft_changes = ensure_publish_drafts_schema(Path(db_file))
+    if changes or draft_changes:
+        print(f"🔧 已归一发布记录 {len(changes)} 处 / 草稿表 {len(draft_changes)} 处")
 except Exception as _exc:  # noqa: BLE001
     print(f"⚠️ 发布状态归一跳过: {_exc}")
