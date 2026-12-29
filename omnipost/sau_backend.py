@@ -647,27 +647,29 @@ CORS(app)
 # 限制上传文件大小为160MB
 app.config['MAX_CONTENT_LENGTH'] = 160 * 1024 * 1024
 
-# 获取当前目录（假设 index.html 和 assets 在这里）
+# 获取前端打包目录（优先 sau_frontend/dist，回退 current_dir 兼容旧部署）
 current_dir = os.path.dirname(os.path.abspath(__file__))
+_dist_dir = os.path.join(current_dir, 'sau_frontend', 'dist')
+FRONTEND_DIR = _dist_dir if os.path.isdir(_dist_dir) else current_dir
 
-# 处理所有静态资源请求（未来打包用）
-@app.route('/assets/<filename>')
+# 处理所有静态资源请求
+@app.route('/assets/<path:filename>')
 def custom_static(filename):
-    return send_from_directory(os.path.join(current_dir, 'assets'), filename)
+    return send_from_directory(os.path.join(FRONTEND_DIR, 'assets'), filename)
 
-# 处理 favicon.ico 静态资源（未来打包用）
 @app.route('/favicon.ico')
 def favicon():
-    return send_from_directory(os.path.join(current_dir, 'assets'), 'vite.svg')
+    icon_dir = FRONTEND_DIR if os.path.exists(os.path.join(FRONTEND_DIR, 'vite.svg')) else os.path.join(FRONTEND_DIR, 'assets')
+    return send_from_directory(icon_dir, 'vite.svg')
 
 @app.route('/vite.svg')
 def vite_svg():
-    return send_from_directory(os.path.join(current_dir, 'assets'), 'vite.svg')
+    icon_dir = FRONTEND_DIR if os.path.exists(os.path.join(FRONTEND_DIR, 'vite.svg')) else os.path.join(FRONTEND_DIR, 'assets')
+    return send_from_directory(icon_dir, 'vite.svg')
 
-# （未来打包用）
 @app.route('/')
-def index():  # put application's code here
-    return send_from_directory(current_dir, 'index.html')
+def index():
+    return send_from_directory(FRONTEND_DIR, 'index.html')
 
 @app.route('/upload', methods=['POST'])
 def upload_file():
