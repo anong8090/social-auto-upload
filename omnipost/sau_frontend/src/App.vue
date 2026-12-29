@@ -1,7 +1,7 @@
 <template>
   <div id="app">
     <el-container>
-      <el-aside :width="isCollapse ? '64px' : '200px'">
+      <el-aside v-if="!isMobile" :width="isCollapse ? '64px' : '200px'">
         <div class="sidebar">
           <div class="logo">
             <img v-show="isCollapse" src="/vite.svg" alt="Logo" class="logo-img">
@@ -35,18 +35,65 @@
           </el-menu>
         </div>
       </el-aside>
+
+      <!-- 手机端抽屉导航 -->
+      <el-drawer
+        v-if="isMobile"
+        v-model="mobileMenuOpen"
+        direction="ltr"
+        size="220px"
+        :with-header="false"
+        class="mobile-nav-drawer"
+      >
+        <div class="sidebar mobile-sidebar">
+          <div class="logo">
+            <h2>自媒体发布系统</h2>
+          </div>
+          <el-menu
+            :router="true"
+            :default-active="activeMenu"
+            class="sidebar-menu"
+            background-color="#001529"
+            text-color="#fff"
+            active-text-color="#409EFF"
+            @select="mobileMenuOpen = false"
+          >
+            <el-menu-item index="/publish-center">
+              <el-icon><Upload /></el-icon>
+              <span>发布中心</span>
+            </el-menu-item>
+            <el-menu-item index="/publish-history">
+              <el-icon><Tickets /></el-icon>
+              <span>发布台账</span>
+            </el-menu-item>
+            <el-menu-item index="/account-management">
+              <el-icon><User /></el-icon>
+              <span>账号管理</span>
+            </el-menu-item>
+            <el-menu-item index="/knowledge-base">
+              <el-icon><Folder /></el-icon>
+              <span>知识库</span>
+            </el-menu-item>
+          </el-menu>
+        </div>
+      </el-drawer>
+
       <el-container>
-        <el-header>
+        <el-header :class="{ 'is-mobile-header': isMobile }">
           <div class="header-content">
             <div class="header-left">
-              <el-icon class="toggle-sidebar" @click="toggleSidebar"><Fold /></el-icon>
+              <el-icon class="toggle-sidebar" @click="handleNavToggle">
+                <Menu v-if="isMobile" />
+                <Fold v-else />
+              </el-icon>
+              <span v-if="isMobile" class="mobile-header-title">自媒体发布台账</span>
             </div>
             <div class="header-right">
               <!-- 账号信息已移除 -->
             </div>
           </div>
         </el-header>
-        <el-main>
+        <el-main :class="{ 'is-mobile-main': isMobile }">
           <router-view />
         </el-main>
       </el-container>
@@ -55,10 +102,10 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import {
-  User, Upload, Tickets, Fold, Folder
+  User, Upload, Tickets, Fold, Folder, Menu
 } from '@element-plus/icons-vue'
 
 const route = useRoute()
@@ -68,13 +115,34 @@ const activeMenu = computed(() => {
   return route.path
 })
 
-// 侧边栏折叠状态
+// 侧边栏折叠状态与手机端抽屉
 const isCollapse = ref(false)
+const mobileMenuOpen = ref(false)
+const isMobile = ref(false)
 
-// 切换侧边栏折叠状态
-const toggleSidebar = () => {
-  isCollapse.value = !isCollapse.value
+let mql = null
+const updateIsMobile = (e) => {
+  isMobile.value = e ? e.matches : window.innerWidth <= 768
+  if (!isMobile.value) mobileMenuOpen.value = false
 }
+
+const handleNavToggle = () => {
+  if (isMobile.value) {
+    mobileMenuOpen.value = !mobileMenuOpen.value
+  } else {
+    isCollapse.value = !isCollapse.value
+  }
+}
+
+onMounted(() => {
+  mql = window.matchMedia('(max-width: 768px)')
+  updateIsMobile(mql)
+  mql.addEventListener('change', updateIsMobile)
+})
+
+onUnmounted(() => {
+  if (mql) mql.removeEventListener('change', updateIsMobile)
+})
 </script>
 
 <style lang="scss" scoped>
@@ -189,5 +257,58 @@ const toggleSidebar = () => {
   background-color: $bg-color-page;
   padding: 20px;
   overflow-y: auto;
+
+  &.is-mobile-main {
+    padding: 10px;
+  }
+}
+
+.is-mobile-header {
+  height: 48px !important;
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    .mobile-header-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: #303133;
+    }
+  }
+}
+
+.mobile-sidebar {
+  height: 100%;
+  background-color: #001529;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+
+  .logo {
+    height: 52px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    background-color: #002140;
+
+    h2 {
+      color: #fff;
+      font-size: 16px;
+      font-weight: 600;
+      margin: 0;
+    }
+  }
+
+  .sidebar-menu {
+    border-right: none;
+    flex: 1;
+  }
+}
+
+:global(.mobile-nav-drawer .el-drawer__body) {
+  padding: 0;
+  background-color: #001529;
 }
 </style>
