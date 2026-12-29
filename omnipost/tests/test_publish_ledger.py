@@ -301,3 +301,71 @@ def test_history_materials_excludes_personal(tmp_path: Path, monkeypatch):
     labels = [m[0] for m in mats]
     assert any("意枢历史" in x for x in labels)
     assert not any("个人IP自稿不应自爆" in x for x in labels)
+
+
+def test_topic_board_derives_status_and_exposes_unlinked(tmp_path: Path):
+    db = _init_db(tmp_path)
+    reg = tmp_path / "TOPICS.md"
+    reg.write_text(
+        "\n".join(
+            [
+                "# 个人 IP 选题登记",
+                "",
+                "| 日期 | 标题 | 一句话判断 | 支柱 | 层级 | 状态 | 目录 | 平台链接 |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- |",
+                "| 2026-12-29 | 新选题A | 核心商业边界判断 | FDE | 公众号长文+小红书 | 未写 | 素材积累/复盘.md | |",
+                "| 2026-12-28 | 8层闭环修订 | 压成4层补2层 | Autoloop | 共用图文 | 已存草稿 | 2026-12-28_8层/共用图文 | |",
+                "| 2026-12-26 | 审批底座 | 先堵4个坑 | 本体 | 长文+串推 | 已存草稿 | 长文-审批底座 | |",
+                "| 2026-11-26 | 旧合并题 | 并入长文 | Autoloop | 短稿 | 已合并 | 2026-11-26 | |",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    # 2026-12-28_8层：1 条草稿 -> 推导为 in_progress
+    ledger.upsert_draft(
+        db,
+        draft_key="personal:2026-12-28_8层:12:tietu",
+        platform_type=12,
+        title="8层闭环修订",
+        content_line="personal",
+        status="draft",
+    )
+    # 长文-审批底座：1 条已发 -> 推导为 published
+    ledger.upsert_draft(
+        db,
+        draft_key="personal:长文-审批底座:16:thread",
+        platform_type=16,
+        title="审批底座串推",
+        content_line="personal",
+        status="published",
+    )
+    # 孤立草稿（未登记在 TOPICS.md）-> 必须显式暴露在 unlinked_drafts
+    ledger.upsert_draft(
+        db,
+        draft_key="personal:未登记草稿目录:1:note",
+        platform_type=1,
+        title="未登记的草稿",
+        content_line="personal",
+        status="scheduled",
+        planned_at="2026-12-30 09:00",
+    )
+
+    board = ledger.get_topic_board(db, registry_path=reg)
+    by_title = {it["title"]: it for it in board["items"]}
+
+    assert by_title["新选题A"]["status_code"] == "todo"
+    assert by_title["新选题A"]["topic_key"] == ""
+    assert by_title["8层闭环修订"]["status_code"] == "in_progress"
+    assert by_title["8层闭环修订"]["topic_key"] == "2026-12-28_8层"
+    assert by_title["8层闭环修订"]["draft_count"] == 1
+    assert by_title["审批底座"]["status_code"] == "published"
+    assert by_title["审批底座"]["published_count"] == 1
+    assert by_title["旧合并题"]["status_code"] == "merged"
+
+    assert board["summary"]["todo"] == 1
+    assert board["summary"]["in_progress"] == 1
+    assert board["summary"]["published"] == 1
+    assert board["summary"]["archived"] == 1
+    assert board["summary"]["unlinked_drafts_count"] == 1
+    assert board["unlinked_drafts"][0]["title"] == "未登记的草稿"

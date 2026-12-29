@@ -14,11 +14,14 @@
           <el-radio-button label="overview">
             <el-icon v-if="!isMobile"><DataBoard /></el-icon> {{ isMobile ? '总览' : '平台总览' }}
           </el-radio-button>
-          <el-radio-button label="history">
-            <el-icon v-if="!isMobile"><List /></el-icon> {{ isMobile ? `已发(${total})` : `已发布 (${total})` }}
+          <el-radio-button v-if="activeLine === 'personal'" label="topics">
+            <el-icon v-if="!isMobile"><Collection /></el-icon> {{ isMobile ? `选题(${topicBoard.summary.todo})` : `选题库 (${topicBoard.summary.total})` }}
           </el-radio-button>
           <el-radio-button label="drafts">
             <el-icon v-if="!isMobile"><FolderOpened /></el-icon> {{ isMobile ? `草稿(${draftList.length})` : `草稿与排期 (${draftList.length})` }}
+          </el-radio-button>
+          <el-radio-button label="history">
+            <el-icon v-if="!isMobile"><List /></el-icon> {{ isMobile ? `已发(${total})` : `已发布 (${total})` }}
           </el-radio-button>
         </el-radio-group>
         <el-button :icon="Refresh" :size="isMobile ? 'small' : 'default'" circle :loading="refreshingAll" title="立即刷新台账" @click="refreshAll(true)" />
@@ -295,12 +298,134 @@
       </el-card>
     </template>
 
+    <!-- 2. 个人 IP 选题库只读看板 -->
+    <template v-else-if="activeTab === 'topics' && activeLine === 'personal'">
+      <el-card v-loading="loadingTopics" class="table-card">
+        <div class="drafts-toolbar topic-toolbar">
+          <div class="draft-tip-text">
+            <span>
+              真源：<code>PERSONAL_IP_TOPICS.md</code> ·
+              待写 <strong>{{ topicBoard.summary.todo }}</strong> /
+              制作中 <strong>{{ topicBoard.summary.in_progress }}</strong> /
+              已分发 <strong>{{ topicBoard.summary.published }}</strong>
+              <span v-if="topicBoard.summary.archived"> / 归档 {{ topicBoard.summary.archived }}</span>
+            </span>
+          </div>
+          <div class="draft-toolbar-actions">
+            <el-select v-model="topicStatusFilter" placeholder="全部状态" style="width: 115px">
+              <el-option label="全部状态" value="all" />
+              <el-option label="待写" value="todo" />
+              <el-option label="制作中" value="in_progress" />
+              <el-option label="已分发" value="published" />
+              <el-option label="归档/暂缓" value="archived" />
+            </el-select>
+            <el-input
+              v-model="topicKeyword"
+              placeholder="搜标题/概述/用法"
+              clearable
+              style="width: 180px"
+              :prefix-icon="Search"
+            />
+            <el-button :icon="Refresh" circle :loading="loadingTopics" title="刷新选题库" @click="loadTopics(true)" />
+          </div>
+        </div>
+
+        <el-alert
+          v-if="topicBoard.summary.unlinked_drafts_count > 0"
+          type="warning"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 12px"
+          :title="`发现 ${topicBoard.summary.unlinked_drafts_count} 条个人 IP 草稿/排期尚未登记到 TOPICS.md：${topicBoard.unlinked_drafts.map((d) => d.title || d.draft_key).join('；')}`"
+        />
+
+        <div v-if="isMobile" class="mobile-card-list">
+          <div v-if="!filteredTopics.length" class="m-empty">没有符合条件的选题</div>
+          <div v-for="row in filteredTopics" :key="row.row_index" class="m-card">
+            <div class="m-card-top">
+              <div class="m-tags">
+                <el-tag size="small" :type="getTopicStatusTag(row.status_code)">{{ row.status_label }}</el-tag>
+                <el-tag v-if="row.pillar" size="small" effect="plain" type="info">{{ row.pillar }}</el-tag>
+              </div>
+              <span class="meta-time">{{ row.date }}</span>
+            </div>
+            <div class="m-title-plain">{{ row.title }}</div>
+            <div v-if="row.judgment" class="topic-judgment">{{ row.judgment }}</div>
+            <div v-if="row.usage" class="topic-usage"><strong>怎么用：</strong>{{ row.usage }}</div>
+            <div v-if="row.linked_drafts.length" class="topic-linked-tags">
+              <el-tag
+                v-for="d in row.linked_drafts"
+                :key="d.id"
+                size="small"
+                :type="d.status === 'published' ? 'success' : (d.status === 'scheduled' ? 'warning' : 'info')"
+                effect="plain"
+              >
+                {{ d.platform_name }}{{ d.form_label ? '·' + d.form_label : '' }}（{{ getStatusLabel(d.status) }}）
+              </el-tag>
+            </div>
+            <div v-if="row.topic_key && row.linked_drafts.length" class="m-card-actions">
+              <el-button size="small" plain type="primary" @click="jumpToTopicDrafts(row.topic_key)">查看关联草稿</el-button>
+            </div>
+          </div>
+        </div>
+
+        <el-table v-else :data="filteredTopics" stripe style="width: 100%" empty-text="没有符合条件的选题">
+          <el-table-column label="状态" width="90" align="center">
+            <template #default="{ row }">
+              <el-tag size="small" :type="getTopicStatusTag(row.status_code)">{{ row.status_label }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="选题与核心概述" min-width="320">
+            <template #default="{ row }">
+              <div class="topic-title-cell">{{ row.title }}</div>
+              <div v-if="row.judgment" class="topic-judgment">{{ row.judgment }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="怎么用 / 支柱" min-width="210">
+            <template #default="{ row }">
+              <div v-if="row.usage" class="topic-usage-desktop">{{ row.usage }}</div>
+              <el-tag v-if="row.pillar" size="small" effect="plain" type="info" style="margin-top: 4px">{{ row.pillar }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="平台进度（自动关联）" min-width="200">
+            <template #default="{ row }">
+              <div v-if="row.linked_drafts.length" class="topic-linked-tags">
+                <el-tag
+                  v-for="d in row.linked_drafts"
+                  :key="d.id"
+                  size="small"
+                  :type="d.status === 'published' ? 'success' : (d.status === 'scheduled' ? 'warning' : 'info')"
+                  effect="plain"
+                  style="cursor: pointer"
+                  @click="row.topic_key && jumpToTopicDrafts(row.topic_key)"
+                >
+                  {{ d.platform_name }}{{ d.form_label ? '·' + d.form_label : '' }}（{{ getStatusLabel(d.status) }}）
+                </el-tag>
+              </div>
+              <span v-else class="meta-sub">{{ row.status_code === 'todo' ? '未开写' : '未关联草稿键' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="日期" prop="date" width="110" align="center" />
+        </el-table>
+      </el-card>
+    </template>
+
     <!-- 3. 草稿与排期视图 -->
     <template v-else>
       <el-card class="table-card">
         <div class="drafts-toolbar">
           <div class="draft-tip-text">
             <span>当前共 <strong>{{ draftList.length }}</strong> 篇待发草稿/预排期（未排期置顶，过期标红；已发历史镜像已隐藏）。</span>
+            <el-tag
+              v-if="draftTopicKey"
+              closable
+              size="small"
+              type="primary"
+              style="margin-left: 8px"
+              @close="clearDraftTopicFilter"
+            >
+              选题：{{ draftTopicKey }}
+            </el-tag>
           </div>
           <div class="draft-toolbar-actions">
             <el-select v-model="draftPlatform" placeholder="全部平台" clearable style="width: 130px" @change="loadDrafts">
@@ -537,7 +662,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Search, Refresh, Warning, RefreshRight, Edit, List, FolderOpened, DataBoard } from '@element-plus/icons-vue'
+import { Search, Refresh, Warning, RefreshRight, Edit, List, FolderOpened, DataBoard, Collection } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { http } from '@/utils/request'
 
@@ -563,8 +688,40 @@ const overviewRows = computed(() => (
 const draftList = ref([])
 const draftContentLine = ref('')
 const draftPlatform = ref(null)
+const draftTopicKey = ref('')
 const loadingDrafts = ref(false)
 const confirmingDrafts = ref(false)
+
+const loadingTopics = ref(false)
+const topicStatusFilter = ref('all')
+const topicKeyword = ref('')
+const topicBoard = ref({
+  summary: { total: 0, todo: 0, in_progress: 0, published: 0, archived: 0, unlinked_drafts_count: 0 },
+  items: [],
+  unlinked_drafts: []
+})
+const filteredTopics = computed(() => {
+  const kw = (topicKeyword.value || '').trim().toLowerCase()
+  const st = topicStatusFilter.value
+  return (topicBoard.value.items || []).filter((item) => {
+    if (st === 'archived') {
+      if (!['archived', 'paused', 'merged'].includes(item.status_code)) return false
+    } else if (st !== 'all' && item.status_code !== st) {
+      return false
+    }
+    if (!kw) return true
+    const hay = `${item.title} ${item.judgment} ${item.usage} ${item.pillar}`.toLowerCase()
+    return hay.includes(kw)
+  })
+})
+const getTopicStatusTag = (code) => {
+  switch (code) {
+    case 'todo': return 'warning'
+    case 'in_progress': return 'primary'
+    case 'published': return 'success'
+    default: return 'info'
+  }
+}
 
 const loading = ref(false)
 const historyList = ref([])
@@ -715,7 +872,9 @@ const loadDrafts = async (showLoading = true) => {
   try {
     const params = {
       contentLine: activeLine.value,
-      platform: draftPlatform.value || undefined
+      platform: draftPlatform.value || undefined,
+      topicKey: draftTopicKey.value || undefined,
+      status: draftTopicKey.value ? 'all' : undefined
     }
     const res = await http.get('/getDrafts', params)
     if (res && res.code === 200) {
@@ -728,10 +887,26 @@ const loadDrafts = async (showLoading = true) => {
   }
 }
 
+const loadTopics = async (showLoading = true) => {
+  if (showLoading) loadingTopics.value = true
+  try {
+    const res = await http.get('/getTopicBoard')
+    if (res && res.code === 200 && res.data) {
+      topicBoard.value = res.data
+    }
+  } catch (err) {
+    console.error('加载选题库异常:', err)
+  } finally {
+    if (showLoading) loadingTopics.value = false
+  }
+}
+
 const refreshAll = async (showLoading = false) => {
   if (showLoading) refreshingAll.value = true
   try {
-    await Promise.all([loadOverview(showLoading), loadHistory(showLoading), loadDrafts(showLoading)])
+    const tasks = [loadOverview(showLoading), loadHistory(showLoading), loadDrafts(showLoading)]
+    if (activeLine.value === 'personal') tasks.push(loadTopics(showLoading))
+    await Promise.all(tasks)
     markUpdated()
   } finally {
     if (showLoading) refreshingAll.value = false
@@ -741,14 +916,32 @@ const refreshAll = async (showLoading = false) => {
 const handleLineChange = () => {
   filterPlatform.value = null
   draftPlatform.value = null
+  draftTopicKey.value = ''
   currentPage.value = 1
+  if (activeLine.value !== 'personal' && activeTab.value === 'topics') {
+    activeTab.value = 'overview'
+  }
   refreshAll(false)
 }
 
 const handleTabChange = () => {
   if (activeTab.value === 'overview') loadOverview(false)
+  if (activeTab.value === 'topics') loadTopics(false)
   if (activeTab.value === 'history') loadHistory(false)
   if (activeTab.value === 'drafts') loadDrafts(false)
+}
+
+const jumpToTopicDrafts = (topicKey) => {
+  activeLine.value = 'personal'
+  draftPlatform.value = null
+  draftTopicKey.value = topicKey
+  activeTab.value = 'drafts'
+  loadDrafts()
+}
+
+const clearDraftTopicFilter = () => {
+  draftTopicKey.value = ''
+  loadDrafts()
 }
 
 const jumpToHistory = (line, platformType) => {
@@ -1235,6 +1428,39 @@ onUnmounted(() => {
     border-top: 1px solid #f5f7fa;
     padding-top: 8px;
     flex-wrap: wrap;
+  }
+
+  .topic-title-cell {
+    font-weight: 600;
+    color: #303133;
+    line-height: 1.4;
+  }
+
+  .topic-judgment {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #606266;
+    line-height: 1.5;
+  }
+
+  .topic-usage {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #409eff;
+    line-height: 1.4;
+  }
+
+  .topic-usage-desktop {
+    font-size: 12px;
+    color: #303133;
+    line-height: 1.5;
+  }
+
+  .topic-linked-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
   }
 
   &.is-mobile {

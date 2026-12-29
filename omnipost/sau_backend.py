@@ -429,6 +429,16 @@ def get_ledger_overview_api():
         return jsonify({"code": 500, "msg": f"获取发布台账总览失败: {e}", "data": None}), 500
 
 
+@app.route('/getTopicBoard', methods=['GET'])
+def get_topic_board_api():
+    """个人 IP 选题库只读看板：关联 TOPICS.md 真源与 SQLite 草稿/发布进度。"""
+    try:
+        data = ledger.get_topic_board(_db_path())
+        return jsonify({"code": 200, "data": data, "msg": None}), 200
+    except Exception as e:
+        return jsonify({"code": 500, "msg": f"获取选题库看板失败: {e}", "data": None}), 500
+
+
 @app.route('/updateDraftPlan', methods=['POST'])
 def update_draft_plan():
     """更新草稿的计划发布时间、备注与排期状态（draft | scheduled）。"""
@@ -464,6 +474,7 @@ def get_drafts():
         filter_status = (request.args.get('status') or '').strip()
         filter_line = (request.args.get('contentLine') or '').strip()
         filter_platform = (request.args.get('platform') or '').strip()
+        filter_topic_key = (request.args.get('topicKey') or '').strip()
         publish_record.ensure_publish_drafts_schema(_db_path())
         with sqlite3.connect(_db_path()) as conn:
             conn.row_factory = sqlite3.Row
@@ -484,6 +495,9 @@ def get_drafts():
             if filter_platform:
                 conditions.append("platform_type = ?")
                 params.append(int(filter_platform))
+            if filter_topic_key:
+                conditions.append("draft_key LIKE ?")
+                params.append(f"personal:{filter_topic_key}:%")
             where_sql = f"WHERE {' AND '.join(conditions)}" if conditions else ""
             cur.execute(
                 f"""SELECT * FROM publish_drafts {where_sql}
