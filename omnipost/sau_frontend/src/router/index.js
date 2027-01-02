@@ -24,6 +24,10 @@ const routes = [
     props: { fixedLine: 'personal' }
   },
   {
+    path: '/ip-report',
+    redirect: { path: '/personal-ip', query: { tab: 'report' } }
+  },
+  {
     path: '/general-publish',
     name: 'GeneralPublish',
     component: PublishHistory,

@@ -72,9 +72,55 @@
       "xhs_original_declare": true,
       "xhs_allow_copy": false,
       "daily_reconcile": {
-        "daily_target": 1,
+        "daily_target": 0,
         "workdays_only": false,
         "registry_path": "docs/personal-ip/PERSONAL_IP_TOPICS.md"
+      },
+      "operating_report": {
+        "platforms": [
+          1,
+          12,
+          16
+        ],
+        "schedule_times": [
+          "08:40",
+          "20:40"
+        ],
+        "launchd_label": "com.omnipost.ip_report",
+        "x_handle": "Mason8090",
+        "account_defaults": {
+          "1": "Mason 做 AI 落地",
+          "12": "Mason做AI落地",
+          "16": "@Mason8090"
+        },
+        "x_csv_glob": "/Users/anong/Library/Mobile Documents/iCloud~md~obsidian/Documents/瑞信产品/11-自媒体/个人运营/过程资料/X后台内容分析_*.csv",
+        "targets": {
+          "xhs_weekly_max_posts": 3,
+          "xhs_min_interval_hours": 48,
+          "xhs_cold_start_impressions": 250,
+          "xhs_floor_impressions": 130,
+          "xhs_target_ctr_pct": 7.0,
+          "xhs_low_ctr_pct": 4.8,
+          "xhs_target_duration_sec": 20,
+          "xhs_high_stay_sec": 35,
+          "xhs_short_stay_sec": 12,
+          "wechat_weekly_target_posts": 2,
+          "wechat_title_sweet_max_chars": 26,
+          "wechat_high_share_rate_pct": 7.0,
+          "wechat_viral_reads": 120,
+          "wechat_cold_reads": 15,
+          "wechat_high_engage_pct": 30.0,
+          "wechat_rec_drop_warn_pct": 15.0,
+          "x_weekly_target_articles": 2,
+          "x_daily_manual_replies_min": 2,
+          "x_daily_manual_replies_max": 3,
+          "x_verified_followers_goal": 500,
+          "x_hot_reply_impressions": 1000,
+          "x_effective_reply_impressions": 80,
+          "x_min_7d_hot_replies": 3,
+          "x_good_article_impressions": 250,
+          "x_low_post_impressions": 100
+        }
       }
     },
     "video": {

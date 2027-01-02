@@ -11,7 +11,7 @@ from pathlib import Path
 from queue import Queue
 from flask_cors import CORS
 from myUtils.auth import check_cookie
-from myUtils import content_lines, ledger, preflight, publish_record
+from myUtils import content_lines, ip_report, ledger, preflight, publish_record
 from myUtils.preflight import (
     BANNED_PLATFORMS,
     PLATFORM_NAMES as PREFLIGHT_PLATFORM_NAMES,
@@ -445,6 +445,66 @@ def get_topic_board_api():
         return jsonify({"code": 200, "data": data, "msg": None}), 200
     except Exception as e:
         return jsonify({"code": 500, "msg": f"获取选题库看板失败: {e}", "data": None}), 500
+
+
+@app.route('/getPersonalIpReport', methods=['GET'])
+def get_personal_ip_report_api():
+    """个人 IP 三平台（小红书 / 微信公众号 / X）运营报告只读聚合接口。"""
+    try:
+        import sys as _sys
+        scripts_dir = str(Path(__file__).resolve().parent / "scripts")
+        if scripts_dir not in _sys.path:
+            _sys.path.insert(0, scripts_dir)
+        import sync_ip_report
+
+        cfg = content_lines.operating_report_config("personal")
+        label = str(cfg.get("launchd_label") or "com.omnipost.ip_report")
+        data = ip_report.build_ip_operating_report(
+            _db_path(), launchd_loaded=sync_ip_report.is_launchd_loaded(label)
+        )
+        return jsonify({"code": 200, "data": data, "msg": None}), 200
+    except Exception as e:
+        return jsonify({"code": 500, "msg": f"获取个人 IP 运营报告失败: {e}", "data": None}), 500
+
+
+@app.route('/syncPersonalIpReport', methods=['POST'])
+def sync_personal_ip_report_api():
+    """通过 ego-browser 只读同步三端创作者后台最新数据并刷新运营报告（显式暴露异常）。"""
+    try:
+        import sys as _sys
+        scripts_dir = str(Path(__file__).resolve().parent / "scripts")
+        if scripts_dir not in _sys.path:
+            _sys.path.insert(0, scripts_dir)
+        import sync_ip_report
+
+        body = request.get_json(silent=True) or {}
+        raw_platforms = body.get("platforms")
+        platforms = None
+        if isinstance(raw_platforms, list) and raw_platforms:
+            platforms = [int(x) for x in raw_platforms]
+
+        res = sync_ip_report.run_sync(
+            db_path=_db_path(),
+            trigger_source="manual",
+            platforms=platforms,
+        )
+        if res["status"] == "failed":
+            err_msg = "；".join(res.get("errors") or ["全部平台采集失败"])
+            return jsonify({"code": 502, "msg": f"采集失败：{err_msg}", "data": res.get("report")}), 502
+        if res["status"] == "partial_error":
+            warn_msg = "部分平台采集存在告警：" + "；".join(res.get("errors") or [])
+            return jsonify({"code": 200, "msg": warn_msg, "data": res.get("report")}), 200
+        return jsonify(
+            {
+                "code": 200,
+                "msg": f"同步完成：更新 {res.get('items_upserted', 0)} 条数据",
+                "data": res.get("report"),
+            }
+        ), 200
+    except sync_ip_report.IpReportSyncBusyError as e:
+        return jsonify({"code": 409, "msg": str(e), "data": None}), 409
+    except Exception as e:
+        return jsonify({"code": 500, "msg": f"同步个人 IP 运营报告失败: {e}", "data": None}), 500
 
 
 @app.route('/updateDraftPlan', methods=['POST'])
