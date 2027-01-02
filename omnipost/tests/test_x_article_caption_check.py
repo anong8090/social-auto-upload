@@ -35,12 +35,12 @@ class TestXArticleCaptionCheck(unittest.TestCase):
         errors = check_caption("详见河狸云公众号 https://mp.weixin.qq.com/s/demo")
         self.assertTrue(any("品牌" in err or "外链" in err for err in errors))
 
-    def test_conversion_warnings_on_private_tool_and_relative_time(self):
+    def test_conversion_warnings_on_relative_time_and_no_false_tool_warning(self):
         errors, warnings = check_caption_with_warnings(
             "今天下午我用 Mac Mini + T3 Code 搭了一套底座，流程直接跑通。"
         )
         self.assertEqual(errors, [])
-        self.assertTrue(any("私有/小众工具名" in w for w in warnings))
+        self.assertFalse(any("私有/小众工具名" in w for w in warnings))
         self.assertTrue(any("相对时间词" in w for w in warnings))
         self.assertTrue(any("不含具体数字" in w for w in warnings))
 

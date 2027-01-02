@@ -28,10 +28,8 @@ LEAK_TERMS = (
     "https://",
     "mp.weixin",
 )
-# 外层说明文字发布后不可二次编辑：对开头裸露私有工具、相对时间词与缺少硬数字给非阻断提醒。
-_OPENING_PRIVATE_TOOLS = ("Mac Mini", "T3 Code", "Magpie", "Device Hub", "Ego", "Cua")
+# 外层说明文字发布后不可二次编辑：对相对时间词与缺少硬数字给非阻断提醒（2026-12-31 取消对常用工具名的过度提醒）。
 _RELATIVE_TIME_TERMS = ("今天下午", "今天上午", "今天早上", "今晚", "昨晚", "昨天晚上", "刚才")
-_OPENING_WINDOW = 45
 
 
 def check_caption_with_warnings(text: str) -> tuple[list[str], list[str]]:
@@ -51,16 +49,6 @@ def check_caption_with_warnings(text: str) -> tuple[list[str], list[str]]:
     errors.extend(personal_errors)
     warnings.extend(personal_warnings)
 
-    opening = raw[:_OPENING_WINDOW]
-    lead_tools = [
-        t for t in _OPENING_PRIVATE_TOOLS
-        if re.search(rf"(?<![A-Za-z0-9_]){re.escape(t)}(?![A-Za-z0-9_])", opening)
-    ]
-    if lead_tools:
-        warnings.append(
-            f"开头 {_OPENING_WINDOW} 字内出现私有/小众工具名（{'、'.join(lead_tools)}）："
-            "X 文章外层说明文字发布后不可二次编辑，建议把最硬数字与核心反差顶在第一顺位"
-        )
     rel_hits = [t for t in _RELATIVE_TIME_TERMS if t in raw]
     if rel_hits:
         warnings.append(

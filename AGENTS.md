@@ -11,6 +11,7 @@
 > - 通用宣发细则：[docs/rules/general-publish.md](docs/rules/general-publish.md) · 技能 `general-publish`
 > - 个人 IP 细则：[docs/rules/personal-ip.md](docs/rules/personal-ip.md) · 技能 `personal-ip-ai-content` · 框架正本 [docs/personal-ip/PERSONAL_IP_FRAMEWORK.md](docs/personal-ip/PERSONAL_IP_FRAMEWORK.md)
 > - 视频线细则：[docs/rules/video.md](docs/rules/video.md) · 技能 `video-shortform` · 生产方法正本 [docs/video/VIDEO_PRODUCTION_WORKFLOW.md](docs/video/VIDEO_PRODUCTION_WORKFLOW.md)
+> - 跨平台评论与互动回复细则：[docs/rules/reply-engagement.md](docs/rules/reply-engagement.md)（三条线全平台评论区通用：说人话五铁律 + ≥60~120s 防风控间隔）
 > - 平台排障与 DEAD ENDS：[docs/平台排障与实测记录.md](docs/平台排障与实测记录.md)
 > - 发布前闸门：[REVIEW.md](REVIEW.md)
 >
@@ -41,7 +42,7 @@
    - **小红书必勾原创且关闭正文复制（2026-12-27 用户定版）**：小红书笔记一律开启「**原创声明**」并关闭「**允许正文复制**」（由 `content_lines.json` 的 `personal.xhs_original_declare=true`、`personal.xhs_allow_copy=false` 统一驱动，脚本、桥接扩展与 `ego-browser` 填发/编辑均须遵循并回读核验）。
    - **X Thread / 短帖当次确认**：compose 可一次加多帖、可存草稿、可排程。图片描述只写这张图表达什么。填完停预览；用户对该帖当次明确说「发布/可以发」才点「全部发帖」或排程确认。授权不顺延。细则见 [docs/rules/personal-ip.md](docs/rules/personal-ip.md)。
    - **X 文章说明文字必填**：概括全文判断/机制/结论，上限 256，禁品牌/公众号/外链；先过 `x_article_caption_check.py`。
-   - **X 反垃圾红线（2026-12-27 定版）**：不自动点赞；原创 Thread / 短帖 / X 文章 / 引用转发仍须当次确认。**定时/自动回复例外已彻底废止**（原早/午/晚 3 轮定时回复连同 2026-12-26 选帖/密度口径一并作废，三条定时任务已全部删除）；X 与小红书一律只保留作者本人**人工少量对口互动**，不设轮次与每日条数、不批量、不连发、不用脚本发回复，恢复须用户明确授权重新评估，不得自行重启。2026-12-27 临时「平台操纵」标签经申诉审查不成立、已取消，不另设静养期。
+   - **反垃圾与跨平台回复红线（2026-12-27 定版，2027-01-02 升级全平台通用）**：不自动点赞；原创 Thread / 短帖 / X 文章 / 引用转发仍须当次确认。**定时/自动回复例外已彻底废止**（三条定时任务已全部删除）；全平台一律只保留作者本人人工少量对口互动（或当次明确授权定制回复），不设配额、不批量、不连发（**同平台连续回复间隔 ≥60~120s、单批 ≤3~5 条、禁翻 5 天以上旧评刷屏**）；文案严守「直咬原话去捧场帽 + 带战壕细节/小自嘲 + 废除句尾强制反问 + 零符号装甲 + 英帖英回」，细则见 [docs/rules/reply-engagement.md](docs/rules/reply-engagement.md)。2026-12-27 临时「平台操纵」标签经申诉审查不成立、已取消，不另设静养期。
    - **公众号封面独立 2.35:1**，绝不混入正文图列表（锚点数不匹配直接抛错）。
    - **公众号禁按图标序号点击草稿卡片**（2026-12-07 误发事故）：必须按文本定位「编辑」，删前先 `preview_wechat_draft.py` 确认形态（`format=0` 长文 vs `format=8` 图文消息）。
    - **公众号必须走系统 Chrome**；小红书 `--visible-xhs` 独立进程 attach 同一 profile。
