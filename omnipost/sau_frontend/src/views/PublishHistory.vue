@@ -14,6 +14,9 @@
           <el-radio-button label="overview">
             <el-icon v-if="!isMobile"><DataBoard /></el-icon> {{ isMobile ? '总览' : '平台总览' }}
           </el-radio-button>
+          <el-radio-button v-if="activeLine === 'personal'" label="report">
+            <el-icon v-if="!isMobile"><TrendCharts /></el-icon> {{ isMobile ? '报告' : '运营报告' }}
+          </el-radio-button>
           <el-radio-button v-if="activeLine === 'personal'" label="topics">
             <el-icon v-if="!isMobile"><Collection /></el-icon> {{ isMobile ? `选题(${topicBoard.summary.todo})` : `选题库 (${topicBoard.summary.total})` }}
           </el-radio-button>
@@ -128,6 +131,18 @@
           </el-table-column>
         </el-table>
       </el-card>
+    </template>
+
+    <!-- 1.5 个人 IP 三端运营报告与第一性原理诊断视图 -->
+    <template v-else-if="activeTab === 'report' && activeLine === 'personal'">
+      <PersonalIpReport
+        :report="ipReport"
+        :loading="loadingReport"
+        :syncing="syncingReport"
+        :is-mobile="isMobile"
+        @sync="handleSyncIpReport"
+        @jump-drafts="activeTab = 'drafts'"
+      />
     </template>
 
     <!-- 2. 已发布记录视图 -->
@@ -655,10 +670,11 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
-import { Search, Refresh, Warning, RefreshRight, Edit, List, FolderOpened, DataBoard, Collection } from '@element-plus/icons-vue'
+import { useRouter, useRoute } from 'vue-router'
+import { Search, Refresh, Warning, RefreshRight, Edit, List, FolderOpened, DataBoard, Collection, TrendCharts } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { http } from '@/utils/request'
+import PersonalIpReport from '@/components/PersonalIpReport.vue'
 
 const props = defineProps({
   fixedLine: {
@@ -668,10 +684,14 @@ const props = defineProps({
 })
 
 const router = useRouter()
+const route = useRoute()
 const retryingId = ref(null)
 
 const activeLine = computed(() => (props.fixedLine === 'general' ? 'general' : 'personal'))
-const activeTab = ref('overview')
+const activeTab = ref(route.query.tab && props.fixedLine !== 'general' ? String(route.query.tab) : 'overview')
+const ipReport = ref(null)
+const loadingReport = ref(false)
+const syncingReport = ref(false)
 const lastUpdated = ref('')
 const refreshingAll = ref(false)
 const isMobile = ref(false)
@@ -902,11 +922,47 @@ const loadTopics = async (showLoading = true) => {
   }
 }
 
+const loadIpReport = async (showLoading = true) => {
+  if (showLoading) loadingReport.value = true
+  try {
+    const res = await http.get('/getPersonalIpReport')
+    if (res && res.code === 200 && res.data) {
+      ipReport.value = res.data
+    }
+  } catch (err) {
+    console.error('加载个人 IP 运营报告异常:', err)
+  } finally {
+    if (showLoading) loadingReport.value = false
+  }
+}
+
+const handleSyncIpReport = async () => {
+  syncingReport.value = true
+  try {
+    const res = await http.post('/syncPersonalIpReport', {}, { timeout: 160000 })
+    if (res && res.code === 200) {
+      if (res.data) ipReport.value = res.data
+      if (res.msg && res.msg.includes('告警')) {
+        ElMessage.warning(res.msg)
+      } else {
+        ElMessage.success(res.msg || '三端运营报告已更新')
+      }
+    }
+  } catch (err) {
+    console.error('同步个人 IP 运营报告失败:', err)
+  } finally {
+    syncingReport.value = false
+  }
+}
+
 const refreshAll = async (showLoading = false) => {
   if (showLoading) refreshingAll.value = true
   try {
     const tasks = [loadOverview(showLoading), loadHistory(showLoading), loadDrafts(showLoading)]
-    if (activeLine.value === 'personal') tasks.push(loadTopics(showLoading))
+    if (activeLine.value === 'personal') {
+      tasks.push(loadTopics(showLoading))
+      tasks.push(loadIpReport(showLoading))
+    }
     await Promise.all(tasks)
     markUpdated()
   } finally {
@@ -921,15 +977,25 @@ watch(
     draftPlatform.value = null
     draftTopicKey.value = ''
     currentPage.value = 1
-    if (activeLine.value !== 'personal' && activeTab.value === 'topics') {
+    if (activeLine.value !== 'personal' && ['topics', 'report'].includes(activeTab.value)) {
       activeTab.value = 'overview'
     }
     refreshAll(true)
   }
 )
 
+watch(
+  () => route.query.tab,
+  (newTab) => {
+    if (newTab && activeLine.value === 'personal') {
+      activeTab.value = String(newTab)
+    }
+  }
+)
+
 const handleTabChange = () => {
   if (activeTab.value === 'overview') loadOverview(false)
+  if (activeTab.value === 'report') loadIpReport(false)
   if (activeTab.value === 'topics') loadTopics(false)
   if (activeTab.value === 'history') loadHistory(false)
   if (activeTab.value === 'drafts') loadDrafts(false)

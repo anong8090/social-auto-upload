@@ -271,6 +271,44 @@ def daily_reconcile_config(line_id: Optional[str] = None) -> Dict[str, Any]:
     return dict(raw)
 
 
+def operating_report_config(line_id: str = "personal") -> Dict[str, Any]:
+    """读取个人 IP 运营报告声明式配置；缺失或格式非法直接抛 ContentLineConfigError。"""
+    cfg = get_content_line(line_id)
+    lid = str(cfg["id"])
+    raw = cfg.get("operating_report")
+    if not isinstance(raw, dict) or not raw:
+        raise ContentLineConfigError(f"内容线 {lid!r} 缺少有效的 operating_report 配置")
+    platforms = raw.get("platforms")
+    if (
+        not isinstance(platforms, list)
+        or not platforms
+        or any(isinstance(x, bool) or not isinstance(x, int) or x <= 0 for x in platforms)
+    ):
+        raise ContentLineConfigError(
+            f"内容线 {lid!r} 的 operating_report.platforms 必须是非空正整数列表"
+        )
+    times = raw.get("schedule_times")
+    if (
+        not isinstance(times, list)
+        or not times
+        or any(not isinstance(t, str) or ":" not in t for t in times)
+    ):
+        raise ContentLineConfigError(
+            f"内容线 {lid!r} 的 operating_report.schedule_times 必须是非空 HH:MM 列表"
+        )
+    targets = raw.get("targets")
+    if not isinstance(targets, dict) or not targets:
+        raise ContentLineConfigError(
+            f"内容线 {lid!r} 的 operating_report.targets 必须是非空对象"
+        )
+    for k, v in targets.items():
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+            raise ContentLineConfigError(
+                f"内容线 {lid!r} 的 operating_report.targets[{k!r}] 必须是非负数值"
+            )
+    return dict(raw)
+
+
 
 def general_line_id() -> str:
     """通用宣发内容线 ID（声明式配置推导，不硬编码产品名单）。"""

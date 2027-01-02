@@ -69,6 +69,13 @@ def _cmd_set_plan(args: argparse.Namespace) -> int:
 
 
 def _cmd_record_published(args: argparse.Namespace) -> int:
+    from myUtils import ip_report
+
+    cadence_warnings = ip_report.check_personal_cadence(
+        Path(args.db), platforms=[args.platform], title=args.title
+    )
+    for w in cadence_warnings:
+        print(f"⚠️ [控频预警] {w}", file=sys.stderr)
     res = ledger.record_personal_published(
         Path(args.db),
         platform_type=args.platform,

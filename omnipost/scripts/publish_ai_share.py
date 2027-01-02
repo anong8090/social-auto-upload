@@ -682,6 +682,12 @@ def main(argv: List[str] | None = None) -> int:
     print(f"🎯 平台：{[PLATFORM_LABELS[p] for p in platforms]}（同一份内容、全部只存草稿）")
     for item in assets.get("warnings", []):
         print(f"⚠️  {item}")
+    try:
+        from myUtils import ip_report
+        for cw in ip_report.check_personal_cadence(DB_PATH, platforms=platforms, title=assets["title"]):
+            print(f"⚠️  [控频预警] {cw}")
+    except Exception as exc:
+        print(f"⚠️  [控频检查异常] {exc}", file=sys.stderr)
     if args.check_only:
         print("🧪 离线自检通过：精炼/去重/每日单条，未启动浏览器、未写数据库、未发布")
         return 0

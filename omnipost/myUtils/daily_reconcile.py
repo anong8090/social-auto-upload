@@ -13,7 +13,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -558,6 +558,13 @@ def reconcile_personal_line(db_path: Path, project_dir: Path, target_date: str) 
     issues: List[str] = []
     if unregistered_dirs:
         issues.append(f"个人 IP 素材目录未登记到 PERSONAL_IP_TOPICS.md：{'、'.join(unregistered_dirs)}")
+    try:
+        from myUtils import ip_report
+        ref_dt = datetime.strptime(f"{target_date} 23:59:59", "%Y-%m-%d %H:%M:%S")
+        for warn in ip_report.check_personal_cadence(db_path, mode="audit", now=ref_dt):
+            issues.append(f"个人 IP 控频提醒：{warn}")
+    except Exception as exc:
+        issues.append(f"个人 IP 控频核验异常：{exc}")
 
     published_count = len(published_titles)
     if expect_publish and published_count < daily_target:

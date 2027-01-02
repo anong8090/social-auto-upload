@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.omnipost.ip_report</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/anong/Developer/market_for_team/omnipost/.venv/bin/python</string>
+		<string>/Users/anong/Developer/market_for_team/omnipost/scripts/sync_ip_report.py</string>
+		<string>--trigger</string>
+		<string>launchd</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Users/anong/Developer/market_for_team</string>
+	<key>StartCalendarInterval</key>
+	<array>
+		<dict>
+			<key>Hour</key>
+			<integer>8</integer>
+			<key>Minute</key>
+			<integer>40</integer>
+		</dict>
+		<dict>
+			<key>Hour</key>
+			<integer>20</integer>
+			<key>Minute</key>
+			<integer>40</integer>
+		</dict>
+	</array>
+	<key>StandardOutPath</key>
+	<string>/Users/anong/Developer/market_for_team/logs/ip_report/launchd-out.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/anong/Developer/market_for_team/logs/ip_report/launchd-err.log</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/Users/anong/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>HOME</key>
+		<string>/Users/anong</string>
+		<key>PYTHONUNBUFFERED</key>
+		<string>1</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<false/>
+	<key>KeepAlive</key>
+	<false/>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>AbandonProcessGroup</key>
+	<true/>
+</dict>
+</plist>
